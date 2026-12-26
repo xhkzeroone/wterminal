@@ -206,6 +206,25 @@ impl App {
         }
     }
 
+    /// Menu bar under the tabs, with the same menus as the Global Menu.
+    fn menu_bar(&mut self, ui: &mut Ui, items: &[MenuItem<Act>]) {
+        let mut out = vec![];
+        egui::Panel::top("menubar")
+            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 6, right: 6, top: 2, bottom: 2 }))
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| {
+                    for m in items {
+                        ui.menu_button(m.label.replace('_', ""), |ui| {
+                            w11ui::ctxmenu::begin(ui);
+                            menu_entries(ui, &m.children, &mut out);
+                        });
+                    }
+                });
+            });
+        self.pending.extend(out);
+    }
+
     fn opacity(&self) -> f32 {
         f32::from(self.settings.opacity.clamp(10, 100)) / 100.0
     }
@@ -1528,6 +1547,11 @@ impl eframe::App for App {
         self.focus_reports(&ctx);
 
         self.title_bar(ui);
+        // the Plasma Global Menu shows File / Edit / View / Help: otherwise a menu bar here
+        if !self.menu.as_ref().is_some_and(|m| m.is_shown()) {
+            let items = self.global_menu();
+            self.menu_bar(ui, &items);
+        }
         let bg = self.scheme(&ctx).bg.gamma_multiply(self.opacity());
         egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ui, |ui| self.terminal_area(ui));
 
@@ -1592,4 +1616,39 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
     }
+}
+
+fn menu_entries(ui: &mut Ui, items: &[MenuItem<Act>], out: &mut Vec<Act>) {
+    use w11ui::ctxmenu;
+    for m in items {
+        if m.separator {
+            ctxmenu::separator(ui);
+        } else if !m.children.is_empty() {
+            ctxmenu::submenu(ui, None, &m.label.replace('_', ""), |ui| menu_entries(ui, &m.children, out));
+        } else if let Some(a) = &m.action {
+            let check = matches!(m.toggle, Some(w11ui::dbusmenu::Toggle::Check(true) | w11ui::dbusmenu::Toggle::Radio(true)));
+            let keys = m.shortcut.as_deref().map(keys_text).unwrap_or_default();
+            if ctxmenu::item(ui, check.then_some(Icon::Check), &m.label.replace('_', ""), &keys, m.enabled).clicked() {
+                out.push(a.clone());
+                ui.close();
+            }
+        }
+    }
+}
+
+/// dbusmenu shortcut (`["Control", "Shift", "t"]`) as shown in a menu: `Ctrl+Shift+T`.
+fn keys_text(keys: &[String]) -> String {
+    keys.iter()
+        .map(|k| match k.as_str() {
+            "Control" => "Ctrl".to_owned(),
+            "Super" => "Meta".to_owned(),
+            "plus" => "Plus".to_owned(),
+            "minus" => "Minus".to_owned(),
+            "equal" => "=".to_owned(),
+            "comma" => ",".to_owned(),
+            k if k.chars().count() == 1 => k.to_uppercase(),
+            k => k.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("+")
 }
