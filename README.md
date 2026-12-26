@@ -19,7 +19,17 @@ cargo run --release              # start with the default profile
 
 In an existing clone, `git submodule update --init` fetches `w11ui/`.
 
-Command line: `wterminal [--profile NAME] [--working-directory DIR]`.
+Command line: `wterminal [--profile NAME] [--working-directory DIR] [-e COMMAND [ARGS…]]`. Without
+`--working-directory` it opens in the directory it was started from.
+
+`install.sh` gives it the global shortcut Meta+T (KWin's *Edit Tiles* uses Meta+T too: change
+one of them in System Settings › Keyboard › Shortcuts). To make it the terminal KDE opens
+(Dolphin's *Open Terminal*, F4, "run in terminal"):
+
+```sh
+kwriteconfig6 --file kdeglobals --group General --key TerminalApplication wterminal
+kwriteconfig6 --file kdeglobals --group General --key TerminalService wterminal.desktop
+```
 
 ## Features
 - Tabs in a self-drawn title bar, window buttons as KDE's decoration has them. Drag a tab out of

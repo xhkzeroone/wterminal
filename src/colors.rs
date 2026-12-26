@@ -13,6 +13,8 @@ pub enum SchemeChoice {
     Auto,
     Dark,
     Light,
+    /// Aubergine background, Tango colors: the look of the Ubuntu terminal.
+    Aubergine,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,11 +55,25 @@ pub const LIGHT: Scheme = Scheme {
     dark: false,
 };
 
+/// "Aubergine": the Ubuntu terminal's purple background with the Tango palette (green
+/// prompt, blue directories).
+pub const AUBERGINE: Scheme = Scheme {
+    fg: c(0xEEEEEC),
+    bg: c(0x300A24),
+    cursor: c(0xEEEEEC),
+    ansi: [
+        c(0x2E3436), c(0xCC0000), c(0x4E9A06), c(0xC4A000), c(0x3465A4), c(0x75507B), c(0x06989A), c(0xD3D7CF),
+        c(0x555753), c(0xEF2929), c(0x8AE234), c(0xFCE94F), c(0x729FCF), c(0xAD7FA8), c(0x34E2E2), c(0xEEEEEC),
+    ],
+    dark: true,
+};
+
 impl SchemeChoice {
     pub fn scheme(self, system_dark: bool) -> &'static Scheme {
         match self {
             SchemeChoice::Dark => &DARK,
             SchemeChoice::Light => &LIGHT,
+            SchemeChoice::Aubergine => &AUBERGINE,
             SchemeChoice::Auto => {
                 if system_dark {
                     &DARK

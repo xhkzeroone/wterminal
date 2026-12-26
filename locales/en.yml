@@ -54,6 +54,7 @@ settings:
   scheme_auto: Follow the system
   scheme_dark: Dark
   scheme_light: Light
+  scheme_aubergine: Aubergine
   cursor: Cursor shape
   cursor_bar: Bar
   cursor_block: Block

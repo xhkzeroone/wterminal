@@ -122,7 +122,7 @@ fn search_id() -> egui::Id {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, take: Option<PathBuf>, profile: Option<String>, cwd: Option<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, take: Option<PathBuf>, profile: Option<String>, cwd: Option<PathBuf>, command: Option<Vec<String>>) -> Self {
         let ctx = &cc.egui_ctx;
         w11ui::style::install(ctx, &w11ui::style::Options::default());
         // Ctrl+= / Ctrl+- / Ctrl+0 zoom the terminal text, not the whole window
@@ -177,6 +177,9 @@ impl App {
                 Err(e) => eprintln!("take {}: {e}", p.display()),
             }
         }
+        if !ok && let Some(cmd) = command {
+            ok = app.open_command(ctx, cmd, cwd.clone());
+        }
         if !ok {
             let idx = profile.and_then(|n| app.profiles.iter().position(|p| p.name == n || p.program == n));
             app.open_tab(ctx, idx, cwd);
@@ -197,7 +200,8 @@ impl App {
             let sc = s.scheme(dark);
             // only when the scheme is as dark as the theme: a light terminal in a dark window
             // keeps the window's own colors
-            let fill = if sc.dark == dark { sc.bg } else { default };
+            // Aubergine colors only the terminal itself; the tab strip keeps the window's colors
+            let fill = if sc.dark == dark && s != crate::colors::SchemeChoice::Aubergine { sc.bg } else { default };
             ctx.style_mut_of(theme, |st| st.visuals.panel_fill = fill);
         }
     }
@@ -221,15 +225,19 @@ impl App {
 
     fn spawn(&mut self, ctx: &egui::Context, profile: usize, cwd: Option<PathBuf>, size: Size) -> Option<u64> {
         let p = self.profiles.get(profile).cloned().unwrap_or_else(|| self.profiles[0].clone());
+        self.spawn_command(ctx, p.command(cwd), &p.name, size)
+    }
+
+    fn spawn_command(&mut self, ctx: &egui::Context, cmd: crate::pty::Command, name: &str, size: Size) -> Option<u64> {
         let scheme = self.scheme(ctx).clone();
-        match Session::spawn(ctx, &p.command(cwd), &p.name, size, &self.settings.session_options(), &scheme) {
+        match Session::spawn(ctx, &cmd, name, size, &self.settings.session_options(), &scheme) {
             Ok(s) => {
                 let id = s.id;
                 self.panes.insert(id, Pane { s, view: PaneView::default(), exit_note: None });
                 Some(id)
             }
             Err(e) => {
-                eprintln!("{}: {e}", p.program);
+                eprintln!("{}: {e}", cmd.program);
                 None
             }
         }
@@ -251,6 +259,19 @@ impl App {
             self.tabs.push(Tab { id: tid, root: Node::Leaf(id), focus: id });
             self.active = self.tabs.len() - 1;
         }
+    }
+
+    /// A tab running `cmd` (from `-e`) instead of a shell.
+    fn open_command(&mut self, ctx: &egui::Context, mut cmd: Vec<String>, cwd: Option<PathBuf>) -> bool {
+        let program = cmd.remove(0);
+        let name = std::path::Path::new(&program).file_name().map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
+        let size = self.metrics(ctx).grid_size(self.area);
+        let Some(id) = self.spawn_command(ctx, crate::pty::Command { program, args: cmd, login: false, cwd }, &name, size) else { return false };
+        let tid = format!("t{}", self.next_tab);
+        self.next_tab += 1;
+        self.tabs.push(Tab { id: tid, root: Node::Leaf(id), focus: id });
+        self.active = self.tabs.len() - 1;
+        true
     }
 
     fn profile_index(&self, name: &str) -> Option<usize> {
@@ -1157,6 +1178,7 @@ impl App {
                         ui.radio_value(&mut s.scheme, Auto, tr!("settings.scheme_auto"));
                         ui.radio_value(&mut s.scheme, Dark, tr!("settings.scheme_dark"));
                         ui.radio_value(&mut s.scheme, Light, tr!("settings.scheme_light"));
+                        ui.radio_value(&mut s.scheme, Aubergine, tr!("settings.scheme_aubergine"));
                     });
                     ui.end_row();
 
