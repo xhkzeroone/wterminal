@@ -206,6 +206,10 @@ impl App {
         }
     }
 
+    fn opacity(&self) -> f32 {
+        f32::from(self.settings.opacity.clamp(10, 100)) / 100.0
+    }
+
     fn default_profile(&self) -> usize {
         self.profiles.iter().position(|p| p.name == self.settings.default_profile).unwrap_or(0)
     }
@@ -880,6 +884,7 @@ impl App {
 
     fn terminal_area(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        let opacity = self.opacity();
         let area = ui.max_rect();
         self.area = area;
         let Some(tab) = self.tabs.get(self.active) else { return };
@@ -897,7 +902,7 @@ impl App {
             p.s.set_scheme(&scheme);
             let is_focus = *id == focus;
             let search = if is_focus { self.search.as_mut() } else { None };
-            let out = view::show(ui, *r, &p.s, &mut p.view, is_focus && win_focused, &m, &scheme, search, self.settings.copy_on_select);
+            let out = view::show(ui, *r, &p.s, &mut p.view, is_focus && win_focused, &m, &scheme, search, self.settings.copy_on_select, opacity);
             if out.clicked && !is_focus {
                 new_focus = Some(*id);
             }
@@ -1194,6 +1199,10 @@ impl App {
                     ui.checkbox(&mut s.cursor_blink, tr!("settings.cursor_blink"));
                     ui.end_row();
 
+                    ui.label(tr!("settings.opacity"));
+                    ui.add(egui::Slider::new(&mut s.opacity, 10..=100).suffix(" %"));
+                    ui.end_row();
+
                     ui.label(tr!("settings.scrollback"));
                     ui.add(egui::DragValue::new(&mut s.scrollback).range(0..=1_000_000).speed(100.0));
                     ui.end_row();
@@ -1426,6 +1435,11 @@ fn spawn_window(args: &[&str]) -> bool {
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // the window is transparent: only what is painted shows
+        [0.0; 4]
+    }
+
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(d) = &mut self.dnd {
             d.fix_input(raw);
@@ -1514,7 +1528,7 @@ impl eframe::App for App {
         self.focus_reports(&ctx);
 
         self.title_bar(ui);
-        let bg = self.scheme(&ctx).bg;
+        let bg = self.scheme(&ctx).bg.gamma_multiply(self.opacity());
         egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ui, |ui| self.terminal_area(ui));
 
         // keyboard goes to the focused pane unless the search box has it

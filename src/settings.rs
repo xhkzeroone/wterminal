@@ -46,6 +46,8 @@ pub struct Settings {
     pub copy_on_select: bool,
     /// New tabs and panes open in the working directory of the current one.
     pub inherit_cwd: bool,
+    /// Opacity of the terminal background, in percent (the tab strip stays opaque).
+    pub opacity: u8,
 }
 
 impl Default for Settings {
@@ -62,6 +64,7 @@ impl Default for Settings {
             confirm_close: true,
             copy_on_select: false,
             inherit_cwd: true,
+            opacity: 100,
         }
     }
 }

@@ -60,6 +60,7 @@ settings:
   cursor_block: Block
   cursor_underline: Underline
   cursor_blink: Blinking cursor
+  opacity: Background opacity
   scrollback: History size (lines)
   copy_on_select: Copy text as soon as it is selected
   inherit_cwd: Open new tabs and panes in the current directory

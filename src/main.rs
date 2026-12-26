@@ -65,6 +65,7 @@ fn main() -> eframe::Result {
     let settings = settings::Settings::load();
     settings::init_language(&settings);
     let mut opts = w11ui::chrome::native_options("WTerminal", "wterminal", [960.0, 600.0]);
-    opts.viewport = opts.viewport.with_min_inner_size([420.0, 260.0]);
+    // transparent surface, so the terminal background can be see-through (Settings › opacity)
+    opts.viewport = opts.viewport.with_min_inner_size([420.0, 260.0]).with_transparent(true);
     eframe::run_native("wterminal", opts, Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings, take, profile, cwd, command)))))
 }

@@ -60,6 +60,7 @@ settings:
   cursor_block: Khối
   cursor_underline: Gạch dưới
   cursor_blink: Con trỏ nhấp nháy
+  opacity: Độ đục của nền
   scrollback: Lịch sử (số dòng)
   copy_on_select: Sao chép ngay khi bôi đen
   inherit_cwd: Mở tab và khung mới ở thư mục hiện tại

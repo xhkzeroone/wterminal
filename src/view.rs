@@ -311,7 +311,7 @@ fn mouse_report(s: &Session, mode: TermMode, button: u8, pressed: bool, motion: 
 
 /// Draw the pane and handle its mouse input.
 #[allow(clippy::too_many_arguments)]
-pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bool, m: &Metrics, scheme: &Scheme, search: Option<&mut Search>, copy_on_select: bool) -> PaneOut {
+pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bool, m: &Metrics, scheme: &Scheme, search: Option<&mut Search>, copy_on_select: bool, opacity: f32) -> PaneOut {
     let mut out = PaneOut::default();
     let ctx = ui.ctx().clone();
     let id = ui.scope_id().with(("pane", s.id));
@@ -495,7 +495,8 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
 
     // ---- paint -------------------------------------------------------------------------
     let bg = colors::slot(scheme, term.colors(), NamedColor::Background as usize);
-    painter.rect_filled(rect, 0.0, bg);
+    // only the default background is see-through; colored cells stay opaque
+    painter.rect_filled(rect, 0.0, bg.gamma_multiply(opacity));
     let accent = ui.visuals().selection.stroke.color;
     let sel_bg = blend(bg, accent, if scheme.dark { 0.45 } else { 0.32 });
     let match_bg = blend(bg, Color32::from_rgb(0xC9, 0xA2, 0x27), 0.55);
