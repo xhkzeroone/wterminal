@@ -1,0 +1,82 @@
+app:
+  name: WTerminal
+  title: "%{name} - WTerminal"
+tab:
+  panes: "%{n} panes"
+pane:
+  exited: "[process exited with code %{code}] Press Enter to close this pane."
+menu:
+  profiles: Open a new tab with a profile
+  default: default
+  new_window: New window
+  settings: Settings
+  about: About
+  copy: Copy
+  paste: Paste
+  select_all: Select all
+  find: Find
+  split_right: Split pane right
+  split_down: Split pane down
+  clear: Clear buffer
+  close_pane: Close pane
+  open_link: Open link
+  copy_link: Copy link
+find:
+  hint: Find
+  case: Match case
+  prev: Find previous (Enter)
+  next: Find next (Shift+Enter)
+  close: Close (Esc)
+  none: No results
+confirm:
+  pane_title: Close this pane?
+  tab_title: Close this tab?
+  window_title: Close this window?
+  running: A program is still running in it.
+  running_named: "\"%{name}\" is still running in it."
+  dont_ask: Don't ask me again
+  close: Close
+  cancel: Cancel
+about:
+  title: About WTerminal
+  version: "Version %{v}"
+  desc: A Windows 11 style terminal for Linux, built with egui.
+  license: "Copyright © 2026 hong.kim · GPL-3.0-or-later"
+settings:
+  title: Settings
+  language: Language
+  system: System default
+  default_profile: Default profile
+  font: Font
+  system_mono: System monospace
+  font_size: Font size
+  scheme: Color scheme
+  scheme_auto: Follow the system
+  scheme_dark: Dark
+  scheme_light: Light
+  cursor: Cursor shape
+  cursor_bar: Bar
+  cursor_block: Block
+  cursor_underline: Underline
+  cursor_blink: Blinking cursor
+  scrollback: History size (lines)
+  copy_on_select: Copy text as soon as it is selected
+  inherit_cwd: Open new tabs and panes in the current directory
+  confirm_close: Ask before closing while a program is running
+  file: "Saved to %{path}"
+gmenu:
+  file: _File
+  edit: _Edit
+  view: _View
+  help: _Help
+  new_tab: New tab
+  new_tab_profile: New tab with profile
+  duplicate_tab: Duplicate tab
+  close_tab: Close tab
+  close_window: Close window
+  zoom_in: Bigger text
+  zoom_out: Smaller text
+  zoom_reset: Reset text size
+  next_tab: Next tab
+  prev_tab: Previous tab
+  fullscreen: Full screen

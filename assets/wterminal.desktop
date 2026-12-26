@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=WTerminal
+GenericName=Terminal Emulator
+GenericName[vi]=Trình giả lập terminal
+Comment=Windows 11 style terminal: tabs, split panes, profiles
+Comment[vi]=Terminal kiểu Windows 11: có tab, chia khung, profile
+Exec=wterminal
+Icon=wterminal
+Terminal=false
+StartupNotify=true
+StartupWMClass=wterminal
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;console;command;prompt;bash;zsh;fish;
+X-KDE-AuthorizeAction=shell_access
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New window
+Name[vi]=Cửa sổ mới
+Exec=wterminal

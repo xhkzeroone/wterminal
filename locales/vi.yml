@@ -1,0 +1,82 @@
+app:
+  name: WTerminal
+  title: "%{name} - WTerminal"
+tab:
+  panes: "%{n} khung"
+pane:
+  exited: "[tiến trình đã thoát với mã %{code}] Nhấn Enter để đóng khung này."
+menu:
+  profiles: Mở tab mới với một profile
+  default: mặc định
+  new_window: Cửa sổ mới
+  settings: Cài đặt
+  about: Giới thiệu
+  copy: Sao chép
+  paste: Dán
+  select_all: Chọn tất cả
+  find: Tìm
+  split_right: Chia khung sang phải
+  split_down: Chia khung xuống dưới
+  clear: Xoá bộ đệm
+  close_pane: Đóng khung
+  open_link: Mở liên kết
+  copy_link: Sao chép liên kết
+find:
+  hint: Tìm
+  case: Phân biệt hoa thường
+  prev: Tìm lên (Enter)
+  next: Tìm xuống (Shift+Enter)
+  close: Đóng (Esc)
+  none: Không tìm thấy
+confirm:
+  pane_title: Đóng khung này?
+  tab_title: Đóng tab này?
+  window_title: Đóng cửa sổ này?
+  running: Vẫn còn chương trình đang chạy trong đó.
+  running_named: "\"%{name}\" vẫn đang chạy trong đó."
+  dont_ask: Không hỏi lại
+  close: Đóng
+  cancel: Huỷ
+about:
+  title: Giới thiệu WTerminal
+  version: "Phiên bản %{v}"
+  desc: Terminal kiểu Windows 11 cho Linux, viết bằng egui.
+  license: "Bản quyền © 2026 hong.kim · GPL-3.0-or-later"
+settings:
+  title: Cài đặt
+  language: Ngôn ngữ
+  system: Theo hệ thống
+  default_profile: Profile mặc định
+  font: Phông chữ
+  system_mono: Phông monospace của hệ thống
+  font_size: Cỡ chữ
+  scheme: Bảng màu
+  scheme_auto: Theo hệ thống
+  scheme_dark: Tối
+  scheme_light: Sáng
+  cursor: Kiểu con trỏ
+  cursor_bar: Thanh dọc
+  cursor_block: Khối
+  cursor_underline: Gạch dưới
+  cursor_blink: Con trỏ nhấp nháy
+  scrollback: Lịch sử (số dòng)
+  copy_on_select: Sao chép ngay khi bôi đen
+  inherit_cwd: Mở tab và khung mới ở thư mục hiện tại
+  confirm_close: Hỏi trước khi đóng khi còn chương trình đang chạy
+  file: "Lưu tại %{path}"
+gmenu:
+  file: _Tệp
+  edit: _Sửa
+  view: _Xem
+  help: _Trợ giúp
+  new_tab: Tab mới
+  new_tab_profile: Tab mới với profile
+  duplicate_tab: Nhân bản tab
+  close_tab: Đóng tab
+  close_window: Đóng cửa sổ
+  zoom_in: Chữ to hơn
+  zoom_out: Chữ nhỏ hơn
+  zoom_reset: Cỡ chữ mặc định
+  next_tab: Tab kế tiếp
+  prev_tab: Tab trước
+  fullscreen: Toàn màn hình
