@@ -185,6 +185,47 @@ fn line_text(term: &Term<Proxy>, line: Line) -> (String, Vec<usize>) {
     (s, cols)
 }
 
+/// The cursor's line as the input method's surrounding text, so input methods that edit
+/// what was typed in place (fcitx5 Unikey/Bamboo in surrounding mode) can read the word
+/// before the cursor; what they delete goes to the program as DEL. Hidden while a
+/// selection is shown or the view is scrolled back (the cursor is not where the user looks).
+pub fn surrounding(term: &Term<Proxy>) -> Option<w11ui::textinput::Surrounding> {
+    let g = term.grid();
+    if g.display_offset() != 0 || term.selection.is_some() || !term.mode().contains(TermMode::SHOW_CURSOR) {
+        return None;
+    }
+    let cur = g.cursor.point;
+    let mut text = String::new();
+    let mut before = 0; // chars before the cursor
+    let mut last = 0; // chars up to the last non-blank cell or the cursor
+    let mut n = 0;
+    for x in 0..g.columns() {
+        let c = &g[cur.line][Column(x)];
+        if x == cur.column.0 {
+            before = n;
+            last = last.max(n);
+        }
+        if c.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            continue;
+        }
+        text.push(if c.c == '\0' { ' ' } else { c.c });
+        n += 1;
+        for z in c.zerowidth().into_iter().flatten() {
+            text.push(*z);
+            n += 1;
+        }
+        if c.c != ' ' && c.c != '\0' {
+            last = last.max(n);
+        }
+    }
+    if cur.column.0 >= g.columns() {
+        before = n;
+        last = n;
+    }
+    let text: String = text.chars().take(last).collect();
+    Some(w11ui::textinput::Surrounding::new(&text, before, before))
+}
+
 fn url_regex() -> &'static regex::Regex {
     static R: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     R.get_or_init(|| regex::Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\x00-\x1f]+|www\.[A-Za-z0-9-]+\.[^\s<>"'`]+"#).unwrap())

@@ -102,6 +102,9 @@ pub struct App {
     dont_ask: bool,
     paste_requested: bool,
     text_focus: bool,
+    /// The input method just changed the text: its surrounding text is held back until the
+    /// program has echoed the change (or a moment has passed), so it never reads a stale line.
+    ime_hold: Option<(Instant, Option<String>)>,
     closing: bool,
     waiting_handoff: Option<Instant>,
     first_frame: bool,
@@ -147,6 +150,7 @@ impl App {
             confirm: None,
             dont_ask: false,
             paste_requested: false,
+            ime_hold: None,
             text_focus: false,
             closing: false,
             waiting_handoff: None,
@@ -707,6 +711,7 @@ impl App {
         let s = p.s.clone();
         let mode = *s.term.lock().mode();
         let mut typed = false;
+        let mut ime_edit = false;
         for ev in events {
             if p.exit_note.is_some() {
                 if matches!(ev, Event::Key { pressed: true, key: Key::Enter | Key::Escape | Key::Space, .. }) {
@@ -742,10 +747,12 @@ impl App {
                         p.view.preedit.clear();
                         s.write(t.into_bytes());
                         typed = true;
+                        ime_edit = true;
                     }
                     egui::ImeEvent::Preedit { text, .. } => p.view.preedit = text,
                     egui::ImeEvent::DeleteSurrounding { before_chars, .. } => {
                         s.write(vec![0x7f; before_chars]);
+                        ime_edit = true;
                     }
                     _ => {}
                 },
@@ -757,6 +764,9 @@ impl App {
             t.scroll_display(Scroll::Bottom);
             t.selection = None;
             p.view.blink_epoch = Some(Instant::now());
+        }
+        if ime_edit {
+            self.ime_hold = Some((Instant::now(), None));
         }
         if close {
             self.close_pane(ctx, id, true);
@@ -1498,6 +1508,17 @@ impl eframe::App for App {
 
         // input method: at the cursor of the focused pane (or the search box)
         let ime_rect = self.focused().and_then(|p| p.view.cursor_rect);
+        let mut around = if self.text_focus { None } else { self.focused().and_then(|p| view::surrounding(&p.s.term.lock())) };
+        if let Some((since, held)) = &mut self.ime_hold {
+            let now = around.as_ref().map(|a| a.text.clone());
+            let held = held.get_or_insert_with(|| now.clone().unwrap_or_default());
+            if since.elapsed() < Duration::from_millis(150) && now.as_deref().unwrap_or("") == held.as_str() {
+                around = None;
+                ctx.request_repaint_after(Duration::from_millis(10));
+            } else {
+                self.ime_hold = None;
+            }
+        }
         if let Some(t) = &mut self.ti {
             if self.text_focus {
                 t.update(&ctx, w11ui::textinput::take_field(&ctx), false);
@@ -1507,7 +1528,7 @@ impl eframe::App for App {
                         ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Terminal, rect: self.area, cursor_rect: r, should_interrupt_composition: false }));
                     }
                 }
-                t.update(&ctx, None, false);
+                t.update(&ctx, around, false);
             }
         } else if !self.text_focus {
             if let Some(r) = ime_rect {
