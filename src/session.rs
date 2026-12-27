@@ -4,7 +4,7 @@
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -97,7 +97,10 @@ pub struct Options {
 fn config(o: &Options) -> Config {
     Config {
         scrolling_history: o.scrollback,
-        default_cursor_style: CursorStyle { shape: o.cursor, blinking: o.blink },
+        default_cursor_style: CursorStyle {
+            shape: o.cursor,
+            blinking: o.blink,
+        },
         kitty_keyboard: false,
         ..Default::default()
     }
@@ -119,21 +122,51 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn spawn(ctx: &egui::Context, cmd: &pty::Command, profile: &str, size: Size, opts: &Options, scheme: &Scheme) -> io::Result<Arc<Session>> {
-        let ws = WinSize { cols: size.cols as u16, rows: size.rows as u16, cell_w: 8, cell_h: 16 };
+    pub fn spawn(
+        ctx: &egui::Context,
+        cmd: &pty::Command,
+        profile: &str,
+        size: Size,
+        opts: &Options,
+        scheme: &Scheme,
+    ) -> io::Result<Arc<Session>> {
+        let ws = WinSize {
+            cols: size.cols as u16,
+            rows: size.rows as u16,
+            cell_w: 8,
+            cell_h: 16,
+        };
         let pty = Pty::spawn(cmd, ws, &[("WTERMINAL", "1".into())])?;
         Self::start(ctx, pty, profile, size, opts, scheme, None)
     }
 
     /// Terminal taken over from another window: `replay` restores screen, history and modes.
-    pub fn adopt(ctx: &egui::Context, fd: OwnedFd, pid: libc::pid_t, profile: &str, size: Size, opts: &Options, scheme: &Scheme, replay: Vec<u8>, title: Option<String>) -> io::Result<Arc<Session>> {
+    pub fn adopt(
+        ctx: &egui::Context,
+        fd: OwnedFd,
+        pid: libc::pid_t,
+        profile: &str,
+        size: Size,
+        opts: &Options,
+        scheme: &Scheme,
+        replay: Vec<u8>,
+        title: Option<String>,
+    ) -> io::Result<Arc<Session>> {
         let pty = Pty::adopt(fd, pid);
         let s = Self::start(ctx, pty, profile, size, opts, scheme, Some(replay))?;
         *s.shared.title.lock().unwrap() = title;
         Ok(s)
     }
 
-    fn start(ctx: &egui::Context, pty: Pty, profile: &str, size: Size, opts: &Options, scheme: &Scheme, replay: Option<Vec<u8>>) -> io::Result<Arc<Session>> {
+    fn start(
+        ctx: &egui::Context,
+        pty: Pty,
+        profile: &str,
+        size: Size,
+        opts: &Options,
+        scheme: &Scheme,
+        replay: Option<Vec<u8>>,
+    ) -> io::Result<Arc<Session>> {
         let rfd = pty.master.try_clone()?;
         let wfd = pty.master.try_clone()?;
         let (tx, rx) = channel::<Vec<u8>>();
@@ -142,7 +175,12 @@ impl Session {
             title: Mutex::new(None),
             clipboard: Mutex::new(vec![]),
             bell: AtomicBool::new(false),
-            win: Mutex::new(WindowSize { num_lines: size.rows as u16, num_cols: size.cols as u16, cell_width: 8, cell_height: 16 }),
+            win: Mutex::new(WindowSize {
+                num_lines: size.rows as u16,
+                num_cols: size.cols as u16,
+                cell_width: 8,
+                cell_height: 16,
+            }),
             scheme: Mutex::new(scheme.clone()),
             ctx: ctx.clone(),
         });
@@ -156,45 +194,55 @@ impl Session {
         }
         let term = Arc::new(FairMutex::new(term));
 
-        std::thread::Builder::new().name("wterminal-writer".into()).spawn(move || {
-            for b in rx {
-                if write_all(&wfd, &b).is_err() {
-                    break;
+        std::thread::Builder::new()
+            .name("wterminal-writer".into())
+            .spawn(move || {
+                for b in rx {
+                    if write_all(&wfd, &b).is_err() {
+                        break;
+                    }
                 }
-            }
-        })?;
+            })?;
 
         let stop = Arc::new(AtomicBool::new(false));
         let exited = Arc::new(Mutex::new(None));
         let reader = {
-            let (term, stop, exited, ctx) = (term.clone(), stop.clone(), exited.clone(), ctx.clone());
+            let (term, stop, exited, ctx) =
+                (term.clone(), stop.clone(), exited.clone(), ctx.clone());
             let (pid, own) = (pty.pid, pty.own_child);
-            std::thread::Builder::new().name("wterminal-reader".into()).spawn(move || {
-                read_loop(rfd, &term, &mut parser, &stop, &ctx);
-                if stop.load(Ordering::Relaxed) {
-                    return;
-                }
-                // EOF: the shell is gone (or closed the terminal); fetch its exit code
-                let mut code = 0;
-                if own {
-                    let until = Instant::now() + Duration::from_secs(2);
-                    loop {
-                        if let Some(c) = pty::try_wait(pid) {
-                            code = c;
-                            break;
-                        }
-                        if Instant::now() > until {
-                            pty::add_orphan(pid);
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(15));
+            std::thread::Builder::new()
+                .name("wterminal-reader".into())
+                .spawn(move || {
+                    read_loop(rfd, &term, &mut parser, &stop, &ctx);
+                    if stop.load(Ordering::Relaxed) {
+                        return;
                     }
-                }
-                *exited.lock().unwrap() = Some(code);
-                ctx.request_repaint();
-            })?
+                    // EOF: the shell is gone (or closed the terminal); fetch its exit code
+                    let mut code = 0;
+                    if own {
+                        let until = Instant::now() + Duration::from_secs(2);
+                        loop {
+                            if let Some(c) = pty::try_wait(pid) {
+                                code = c;
+                                break;
+                            }
+                            if Instant::now() > until {
+                                pty::add_orphan(pid);
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(15));
+                        }
+                    }
+                    *exited.lock().unwrap() = Some(code);
+                    ctx.request_repaint();
+                })?
         };
-        let ws = WinSize { cols: size.cols as u16, rows: size.rows as u16, cell_w: 8, cell_h: 16 };
+        let ws = WinSize {
+            cols: size.cols as u16,
+            rows: size.rows as u16,
+            cell_w: 8,
+            cell_h: 16,
+        };
         Ok(Arc::new(Session {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             term,
@@ -230,15 +278,30 @@ impl Session {
 
     /// New size in cells (and cell size in pixels, for programs that ask).
     pub fn resize(&self, size: Size, cell_w: u16, cell_h: u16) {
-        let ws = WinSize { cols: size.cols as u16, rows: size.rows as u16, cell_w, cell_h };
+        let ws = WinSize {
+            cols: size.cols as u16,
+            rows: size.rows as u16,
+            cell_w,
+            cell_h,
+        };
         let mut cur = self.size.lock().unwrap();
         if cur.0 == size && cur.1 == ws {
             return;
         }
         *cur = (size, ws);
-        *self.shared.win.lock().unwrap() = WindowSize { num_lines: ws.rows, num_cols: ws.cols, cell_width: cell_w, cell_height: cell_h };
+        *self.shared.win.lock().unwrap() = WindowSize {
+            num_lines: ws.rows,
+            num_cols: ws.cols,
+            cell_width: cell_w,
+            cell_height: cell_h,
+        };
         self.term.lock().resize(size);
         self.pty.resize(ws);
+    }
+
+    /// A password is being typed: the input method is told (no suggestions, nothing learnt).
+    pub fn password_input(&self) -> bool {
+        self.pty.password_input()
     }
 
     pub fn set_scheme(&self, s: &Scheme) {
@@ -293,7 +356,13 @@ fn write_all(fd: &OwnedFd, mut b: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn read_loop(fd: OwnedFd, term: &FairMutex<Term<Proxy>>, parser: &mut Processor, stop: &AtomicBool, ctx: &egui::Context) {
+fn read_loop(
+    fd: OwnedFd,
+    term: &FairMutex<Term<Proxy>>,
+    parser: &mut Processor,
+    stop: &AtomicBool,
+    ctx: &egui::Context,
+) {
     let mut buf = vec![0u8; 1 << 16];
     let raw = fd.as_raw_fd();
     loop {
@@ -302,8 +371,16 @@ fn read_loop(fd: OwnedFd, term: &FairMutex<Term<Proxy>>, parser: &mut Processor,
         }
         // wake up at least every 100 ms (to notice `stop`) or when a synchronized update times out
         let deadline = parser.sync_timeout().sync_timeout();
-        let wait = deadline.map_or(100, |d| d.saturating_duration_since(Instant::now()).as_millis().min(100) as i32);
-        let mut p = libc::pollfd { fd: raw, events: libc::POLLIN, revents: 0 };
+        let wait = deadline.map_or(100, |d| {
+            d.saturating_duration_since(Instant::now())
+                .as_millis()
+                .min(100) as i32
+        });
+        let mut p = libc::pollfd {
+            fd: raw,
+            events: libc::POLLIN,
+            revents: 0,
+        };
         let r = unsafe { libc::poll(&mut p, 1, wait) };
         if r < 0 {
             if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
@@ -329,7 +406,10 @@ fn read_loop(fd: OwnedFd, term: &FairMutex<Term<Proxy>>, parser: &mut Processor,
         }
         if n < 0 {
             let e = io::Error::last_os_error();
-            if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) {
+            if matches!(
+                e.kind(),
+                io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+            ) {
                 continue;
             }
             return; // EIO: the slave side is closed

@@ -54,7 +54,9 @@ impl Pty {
     pub fn spawn(cmd: &Command, size: WinSize, extra_env: &[(&str, String)]) -> io::Result<Pty> {
         // Everything the child needs is prepared before fork: only async-signal-safe calls after.
         let prog = cstr(&cmd.program)?;
-        let base = Path::new(&cmd.program).file_name().map_or(cmd.program.clone(), |n| n.to_string_lossy().into_owned());
+        let base = Path::new(&cmd.program)
+            .file_name()
+            .map_or(cmd.program.clone(), |n| n.to_string_lossy().into_owned());
         let argv0 = if cmd.login { format!("-{base}") } else { base };
         let mut argv: Vec<CString> = vec![cstr(&argv0)?];
         for a in &cmd.args {
@@ -64,7 +66,17 @@ impl Pty {
         argv_p.push(std::ptr::null());
 
         let mut env: Vec<CString> = vec![];
-        let skip = ["TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "COLUMNS", "LINES", "WTERMINAL", "DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN"];
+        let skip = [
+            "TERM",
+            "COLORTERM",
+            "TERM_PROGRAM",
+            "TERM_PROGRAM_VERSION",
+            "COLUMNS",
+            "LINES",
+            "WTERMINAL",
+            "DESKTOP_STARTUP_ID",
+            "XDG_ACTIVATION_TOKEN",
+        ];
         for (k, v) in std::env::vars_os() {
             let k = k.to_string_lossy();
             if skip.contains(&k.as_ref()) || extra_env.iter().any(|(e, _)| *e == k) {
@@ -77,7 +89,10 @@ impl Pty {
         env.push(cstr("TERM=xterm-256color")?);
         env.push(cstr("COLORTERM=truecolor")?);
         env.push(cstr("TERM_PROGRAM=wterminal")?);
-        env.push(cstr(&format!("TERM_PROGRAM_VERSION={}", env!("CARGO_PKG_VERSION")))?);
+        env.push(cstr(&format!(
+            "TERM_PROGRAM_VERSION={}",
+            env!("CARGO_PKG_VERSION")
+        ))?);
         for (k, v) in extra_env {
             env.push(cstr(&format!("{k}={v}"))?);
         }
@@ -91,7 +106,16 @@ impl Pty {
         let (mut m, mut s) = (0, 0);
         let mut ws = size.raw();
         // SAFETY: plain libc calls with valid out pointers.
-        if unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null(), &mut ws) } != 0 {
+        if unsafe {
+            libc::openpty(
+                &mut m,
+                &mut s,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &mut ws,
+            )
+        } != 0
+        {
             return Err(io::Error::last_os_error());
         }
         // SAFETY: openpty gave us two fresh descriptors we own.
@@ -131,7 +155,15 @@ impl Pty {
                 let mut set: libc::sigset_t = std::mem::zeroed();
                 libc::sigemptyset(&mut set);
                 libc::sigprocmask(libc::SIG_SETMASK, &set, std::ptr::null_mut());
-                for sig in [libc::SIGCHLD, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGALRM, libc::SIGPIPE] {
+                for sig in [
+                    libc::SIGCHLD,
+                    libc::SIGHUP,
+                    libc::SIGINT,
+                    libc::SIGQUIT,
+                    libc::SIGTERM,
+                    libc::SIGALRM,
+                    libc::SIGPIPE,
+                ] {
                     libc::signal(sig, libc::SIG_DFL);
                 }
                 if let Some(d) = &cwd {
@@ -144,13 +176,21 @@ impl Pty {
             }
         }
         drop(slave);
-        Ok(Pty { master, pid, own_child: true })
+        Ok(Pty {
+            master,
+            pid,
+            own_child: true,
+        })
     }
 
     /// A terminal whose shell was started by another wterminal process.
     pub fn adopt(master: OwnedFd, pid: libc::pid_t) -> Pty {
         set_cloexec(master.as_raw_fd());
-        Pty { master, pid, own_child: false }
+        Pty {
+            master,
+            pid,
+            own_child: false,
+        }
     }
 
     pub fn resize(&self, size: WinSize) {
@@ -186,12 +226,25 @@ impl Pty {
         if pg <= 0 {
             return None;
         }
-        std::fs::read_to_string(format!("/proc/{pg}/comm")).ok().map(|s| s.trim().to_owned())
+        std::fs::read_to_string(format!("/proc/{pg}/comm"))
+            .ok()
+            .map(|s| s.trim().to_owned())
     }
 
     /// Working directory of the shell (for a new pane or tab opened next to this one).
     pub fn cwd(&self) -> Option<PathBuf> {
         std::fs::read_link(format!("/proc/{}/cwd", self.pid)).ok()
+    }
+
+    /// The program in the terminal reads a password: what is typed is not echoed but still
+    /// read line by line (sudo, ssh, passwd, `read -s`). Editors and shells turn off both.
+    pub fn password_input(&self) -> bool {
+        // SAFETY: tcgetattr fills a plain struct; the master shares the terminal's settings.
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        if unsafe { libc::tcgetattr(self.master.as_raw_fd(), &mut t) } != 0 {
+            return false;
+        }
+        t.c_lflag & libc::ECHO == 0 && t.c_lflag & libc::ICANON != 0
     }
 
     /// Hang up the shell (closing the tab).

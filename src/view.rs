@@ -10,7 +10,9 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{CursorShape, NamedColor};
-use egui::{pos2, vec2, Color32, CursorIcon, Event, Key, Modifiers, PointerButton, Rect, Sense, Stroke, Ui};
+use egui::{
+    Color32, CursorIcon, Event, Key, Modifiers, PointerButton, Rect, Sense, Stroke, Ui, pos2, vec2,
+};
 
 use crate::colors::{self, Scheme};
 use crate::fonts::{self, Faces};
@@ -37,14 +39,24 @@ impl Metrics {
         let (font, _) = fonts::font(size, false, false, faces, ready);
         let ppp = ctx.pixels_per_point();
         let (w, h) = ctx.fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font)));
-        Metrics { size, cell_w: w.max(1.0), cell_h: ((h * ppp).ceil() / ppp).max(1.0), row_h: h, faces, ready }
+        Metrics {
+            size,
+            cell_w: w.max(1.0),
+            cell_h: ((h * ppp).ceil() / ppp).max(1.0),
+            row_h: h,
+            faces,
+            ready,
+        }
     }
 
     /// Terminal size that fits in a pane rect.
     pub fn grid_size(&self, rect: Rect) -> Size {
         let w = rect.width() - 2.0 * PADDING - SCROLLBAR_W;
         let h = rect.height() - 2.0 * PADDING;
-        Size { cols: ((w / self.cell_w).floor() as usize).max(2), rows: ((h / self.cell_h).floor() as usize).max(1) }
+        Size {
+            cols: ((w / self.cell_w).floor() as usize).max(2),
+            rows: ((h / self.cell_h).floor() as usize).max(1),
+        }
     }
 }
 
@@ -90,7 +102,11 @@ impl Search {
         self.regex = if self.query.is_empty() {
             None
         } else {
-            let pat = format!("{}{}", if self.case { "(?-i)" } else { "(?i)" }, regex::escape(&self.query));
+            let pat = format!(
+                "{}{}",
+                if self.case { "(?-i)" } else { "(?i)" },
+                regex::escape(&self.query)
+            );
             RegexSearch::new(&pat).ok()
         };
     }
@@ -98,20 +114,37 @@ impl Search {
     /// Jump to the next match (upwards, like Windows Terminal, when `up`).
     pub fn step(&mut self, term: &mut Term<Proxy>, up: bool) {
         self.rebuild();
-        let Some(re) = self.regex.as_mut() else { return };
-        let dir = if up { Direction::Left } else { Direction::Right };
+        let Some(re) = self.regex.as_mut() else {
+            return;
+        };
+        let dir = if up {
+            Direction::Left
+        } else {
+            Direction::Right
+        };
         let origin = match &self.current {
             Some(m) if up => *m.start(),
             Some(m) => *m.end(),
             None => {
                 let g = term.grid();
-                if up { Point::new(Line(g.screen_lines() as i32 - 1 - g.display_offset() as i32), g.last_column()) } else { Point::new(Line(-(g.display_offset() as i32)), Column(0)) }
+                if up {
+                    Point::new(
+                        Line(g.screen_lines() as i32 - 1 - g.display_offset() as i32),
+                        g.last_column(),
+                    )
+                } else {
+                    Point::new(Line(-(g.display_offset() as i32)), Column(0))
+                }
             }
         };
         let side = if up { Side::Left } else { Side::Right };
         // step off the current match so the same one is not found again
         let origin = if self.current.is_some() {
-            if up { origin.sub(term, alacritty_terminal::index::Boundary::None, 1) } else { origin.add(term, alacritty_terminal::index::Boundary::None, 1) }
+            if up {
+                origin.sub(term, alacritty_terminal::index::Boundary::None, 1)
+            } else {
+                origin.add(term, alacritty_terminal::index::Boundary::None, 1)
+            }
         } else {
             origin
         };
@@ -159,14 +192,33 @@ fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
-fn point_at(m: &Metrics, origin: egui::Pos2, size: Size, offset: usize, p: egui::Pos2) -> (Point, Side, usize, usize) {
+fn point_at(
+    m: &Metrics,
+    origin: egui::Pos2,
+    size: Size,
+    offset: usize,
+    p: egui::Pos2,
+) -> (Point, Side, usize, usize) {
     let fx = (p.x - origin.x) / m.cell_w;
     let fy = (p.y - origin.y) / m.cell_h;
     let col = (fx.max(0.0) as usize).min(size.cols - 1);
     let row = (fy.max(0.0) as usize).min(size.rows - 1);
-    let side = if fx - fx.floor() < 0.5 || fx < 0.0 { Side::Left } else { Side::Right };
-    let side = if fx >= size.cols as f32 { Side::Right } else { side };
-    (Point::new(Line(row as i32 - offset as i32), Column(col)), side, col, row)
+    let side = if fx - fx.floor() < 0.5 || fx < 0.0 {
+        Side::Left
+    } else {
+        Side::Right
+    };
+    let side = if fx >= size.cols as f32 {
+        Side::Right
+    } else {
+        side
+    };
+    (
+        Point::new(Line(row as i32 - offset as i32), Column(col)),
+        side,
+        col,
+        row,
+    )
 }
 
 /// Text of one screen line (for link detection), with the column of each char.
@@ -191,7 +243,10 @@ fn line_text(term: &Term<Proxy>, line: Line) -> (String, Vec<usize>) {
 /// selection is shown or the view is scrolled back (the cursor is not where the user looks).
 pub fn surrounding(term: &Term<Proxy>) -> Option<w11ui::textinput::Surrounding> {
     let g = term.grid();
-    if g.display_offset() != 0 || term.selection.is_some() || !term.mode().contains(TermMode::SHOW_CURSOR) {
+    if g.display_offset() != 0
+        || term.selection.is_some()
+        || !term.mode().contains(TermMode::SHOW_CURSOR)
+    {
         return None;
     }
     let cur = g.cursor.point;
@@ -228,7 +283,12 @@ pub fn surrounding(term: &Term<Proxy>) -> Option<w11ui::textinput::Surrounding> 
 
 fn url_regex() -> &'static regex::Regex {
     static R: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    R.get_or_init(|| regex::Regex::new(r#"(?:https?|ftp|file)://[^\s<>"'`\x00-\x1f]+|www\.[A-Za-z0-9-]+\.[^\s<>"'`]+"#).unwrap())
+    R.get_or_init(|| {
+        regex::Regex::new(
+            r#"(?:https?|ftp|file)://[^\s<>"'`\x00-\x1f]+|www\.[A-Za-z0-9-]+\.[^\s<>"'`]+"#,
+        )
+        .unwrap()
+    })
 }
 
 /// Link under a cell: OSC 8 hyperlink first, then a URL in the text. Returns (uri, columns).
@@ -263,16 +323,32 @@ fn link_at(term: &Term<Proxy>, p: Point) -> Option<(String, std::ops::Range<usiz
         }
         let a = text[..m.start()].chars().count();
         let b = a + s.chars().count();
-        let (ca, cb) = (cols.get(a).copied()?, cols.get(b.saturating_sub(1)).copied()?);
+        let (ca, cb) = (
+            cols.get(a).copied()?,
+            cols.get(b.saturating_sub(1)).copied()?,
+        );
         if (ca..=cb).contains(&p.column.0) {
-            let uri = if s.starts_with("www.") { format!("https://{s}") } else { s.to_owned() };
+            let uri = if s.starts_with("www.") {
+                format!("https://{s}")
+            } else {
+                s.to_owned()
+            };
             return Some((uri, ca..cb + 1));
         }
     }
     None
 }
 
-fn mouse_report(s: &Session, mode: TermMode, button: u8, pressed: bool, motion: bool, col: usize, row: usize, mods: Modifiers) {
+fn mouse_report(
+    s: &Session,
+    mode: TermMode,
+    button: u8,
+    pressed: bool,
+    motion: bool,
+    col: usize,
+    row: usize,
+    mods: Modifiers,
+) {
     let mut b = button;
     if motion {
         b += 32;
@@ -287,7 +363,16 @@ fn mouse_report(s: &Session, mode: TermMode, button: u8, pressed: bool, motion: 
         b += 16;
     }
     if mode.contains(TermMode::SGR_MOUSE) {
-        s.write(format!("\x1b[<{};{};{}{}", b, col + 1, row + 1, if pressed { 'M' } else { 'm' }).into_bytes());
+        s.write(
+            format!(
+                "\x1b[<{};{};{}{}",
+                b,
+                col + 1,
+                row + 1,
+                if pressed { 'M' } else { 'm' }
+            )
+            .into_bytes(),
+        );
         return;
     }
     let b = if pressed { b } else { 3 + (b & !3 & !64) };
@@ -311,7 +396,18 @@ fn mouse_report(s: &Session, mode: TermMode, button: u8, pressed: bool, motion: 
 
 /// Draw the pane and handle its mouse input.
 #[allow(clippy::too_many_arguments)]
-pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bool, m: &Metrics, scheme: &Scheme, search: Option<&mut Search>, copy_on_select: bool, opacity: f32) -> PaneOut {
+pub fn show(
+    ui: &mut Ui,
+    rect: Rect,
+    s: &Session,
+    st: &mut PaneView,
+    focused: bool,
+    m: &Metrics,
+    scheme: &Scheme,
+    search: Option<&mut Search>,
+    copy_on_select: bool,
+    opacity: f32,
+) -> PaneOut {
     let mut out = PaneOut::default();
     let ctx = ui.ctx().clone();
     let id = ui.scope_id().with(("pane", s.id));
@@ -319,18 +415,34 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
     let painter = ui.painter_at(rect);
     let size = m.grid_size(rect);
     let origin = pos2(rect.min.x + PADDING, rect.min.y + PADDING);
-    s.resize(size, (m.cell_w * ctx.pixels_per_point()) as u16, (m.cell_h * ctx.pixels_per_point()) as u16);
+    s.resize(
+        size,
+        (m.cell_w * ctx.pixels_per_point()) as u16,
+        (m.cell_h * ctx.pixels_per_point()) as u16,
+    );
 
     let mut term = s.term.lock();
     let mode = *term.mode();
-    let (events, mods, hover, latest) = ctx.input(|i| (i.events.clone(), i.modifiers, i.pointer.hover_pos(), i.pointer.latest_pos()));
+    let (events, mods, hover, latest) = ctx.input(|i| {
+        (
+            i.events.clone(),
+            i.modifiers,
+            i.pointer.hover_pos(),
+            i.pointer.latest_pos(),
+        )
+    });
     let hover = hover.filter(|p| rect.contains(*p));
     let offset = term.grid().display_offset();
     let history = term.grid().history_size();
 
     // ---- mouse -------------------------------------------------------------------------
-    let sb_rect = Rect::from_min_max(pos2(rect.max.x - SCROLLBAR_W - 2.0, rect.min.y + 2.0), pos2(rect.max.x - 2.0, rect.max.y - 2.0));
-    let on_scrollbar = hover.is_some_and(|p| p.x >= sb_rect.min.x) && history > 0 && !mode.contains(TermMode::ALT_SCREEN);
+    let sb_rect = Rect::from_min_max(
+        pos2(rect.max.x - SCROLLBAR_W - 2.0, rect.min.y + 2.0),
+        pos2(rect.max.x - 2.0, rect.max.y - 2.0),
+    );
+    let on_scrollbar = hover.is_some_and(|p| p.x >= sb_rect.min.x)
+        && history > 0
+        && !mode.contains(TermMode::ALT_SCREEN);
     let report = mode.intersects(TermMode::MOUSE_MODE) && !mods.shift;
     let mut link_hover = None;
     if let Some(p) = hover {
@@ -341,7 +453,17 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
     }
     for ev in &events {
         match ev {
-            Event::PointerButton { pos, button, pressed, modifiers } if rect.contains(*pos) || (!pressed && (st.selecting || st.report_button.is_some() || st.scrollbar_drag.is_some())) => {
+            Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers,
+            } if rect.contains(*pos)
+                || (!pressed
+                    && (st.selecting
+                        || st.report_button.is_some()
+                        || st.scrollbar_drag.is_some())) =>
+            {
                 if *pressed {
                     out.clicked = true;
                 }
@@ -377,7 +499,11 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                     }
                     let now = Instant::now();
                     st.clicks = match st.last_click {
-                        Some((t, p0)) if now - t < Duration::from_millis(400) && p0.distance(*pos) < 6.0 => st.clicks % 3 + 1,
+                        Some((t, p0))
+                            if now - t < Duration::from_millis(400) && p0.distance(*pos) < 6.0 =>
+                        {
+                            st.clicks % 3 + 1
+                        }
                         _ => 1,
                     };
                     st.last_click = Some((now, *pos));
@@ -415,12 +541,22 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                     continue;
                 }
                 if report {
-                    let tracks = mode.contains(TermMode::MOUSE_MOTION) || (mode.contains(TermMode::MOUSE_DRAG) && st.report_button.is_some());
+                    let tracks = mode.contains(TermMode::MOUSE_MOTION)
+                        || (mode.contains(TermMode::MOUSE_DRAG) && st.report_button.is_some());
                     if tracks && rect.contains(*p) {
                         let (_, _, col, row) = point_at(m, origin, size, offset, *p);
                         if st.last_report != Some((col, row)) {
                             st.last_report = Some((col, row));
-                            mouse_report(s, mode, st.report_button.unwrap_or(3), true, true, col, row, mods);
+                            mouse_report(
+                                s,
+                                mode,
+                                st.report_button.unwrap_or(3),
+                                true,
+                                true,
+                                col,
+                                row,
+                                mods,
+                            );
                         }
                     }
                 } else if st.selecting {
@@ -430,7 +566,12 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                     }
                 }
             }
-            Event::MouseWheel { unit, delta, modifiers, .. } if hover.is_some() => {
+            Event::MouseWheel {
+                unit,
+                delta,
+                modifiers,
+                ..
+            } if hover.is_some() => {
                 if modifiers.command && !report {
                     if delta.y > 0.0 {
                         out.zoom += 1;
@@ -444,7 +585,12 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                     egui::MouseWheelUnit::Page => delta.y * size.rows as f32,
                     egui::MouseWheelUnit::Point => delta.y / m.cell_h,
                 };
-                st.scroll_acc += lines * if matches!(unit, egui::MouseWheelUnit::Line) { 3.0 } else { 1.0 };
+                st.scroll_acc += lines
+                    * if matches!(unit, egui::MouseWheelUnit::Line) {
+                        3.0
+                    } else {
+                        1.0
+                    };
                 let n = st.scroll_acc.trunc() as i32;
                 st.scroll_acc -= n as f32;
                 if n == 0 {
@@ -453,9 +599,20 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                 if report {
                     let (_, _, col, row) = point_at(m, origin, size, offset, hover.unwrap());
                     for _ in 0..n.abs() {
-                        mouse_report(s, mode, if n > 0 { 64 } else { 65 }, true, false, col, row, *modifiers);
+                        mouse_report(
+                            s,
+                            mode,
+                            if n > 0 { 64 } else { 65 },
+                            true,
+                            false,
+                            col,
+                            row,
+                            *modifiers,
+                        );
                     }
-                } else if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
+                } else if mode.contains(TermMode::ALT_SCREEN)
+                    && mode.contains(TermMode::ALTERNATE_SCROLL)
+                {
                     let app = mode.contains(TermMode::APP_CURSOR);
                     let seq = match (n > 0, app) {
                         (true, true) => "\x1bOA",
@@ -475,7 +632,13 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
     // keep selecting while the pointer is above / below the pane
     if st.selecting {
         if let Some(p) = latest {
-            let d = if p.y < rect.min.y { 1 } else if p.y > rect.max.y { -1 } else { 0 };
+            let d = if p.y < rect.min.y {
+                1
+            } else if p.y > rect.max.y {
+                -1
+            } else {
+                0
+            };
             if d != 0 {
                 term.scroll_display(Scroll::Delta(d));
                 let offset = term.grid().display_offset();
@@ -513,7 +676,9 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
             let off = g.display_offset() as i32;
             let start = Point::new(Line(-off), Column(0));
             let end = Point::new(Line(g.screen_lines() as i32 - 1 - off), g.last_column());
-            matches = RegexIter::new(start, end, Direction::Right, &term, re).take(500).collect();
+            matches = RegexIter::new(start, end, Direction::Right, &term, re)
+                .take(500)
+                .collect();
         }
     }
 
@@ -551,7 +716,9 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         flags: Flags,
         ul: Option<Color32>,
     }
-    let mut rows: Vec<Vec<C>> = (0..size.rows).map(|_| Vec::with_capacity(size.cols)).collect();
+    let mut rows: Vec<Vec<C>> = (0..size.rows)
+        .map(|_| Vec::with_capacity(size.cols))
+        .collect();
     for ind in content.display_iter {
         let r = (ind.point.line.0 + off) as usize;
         if r >= rows.len() {
@@ -567,7 +734,11 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         }
         let p = ind.point;
         if matches.iter().any(|mt| mt.contains(&p)) {
-            cbg = if current.as_ref().is_some_and(|c| c.contains(&p)) { cur_match_bg } else { match_bg };
+            cbg = if current.as_ref().is_some_and(|c| c.contains(&p)) {
+                cur_match_bg
+            } else {
+                match_bg
+            };
         }
         if sel.is_some_and(|s| s.contains(p)) {
             cbg = sel_bg;
@@ -575,19 +746,38 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         if f.contains(Flags::HIDDEN) {
             fg = cbg;
         }
-        let ul = cell.underline_color().map(|u| colors::resolve(scheme, tcolors, u, false, false));
-        rows[r].push(C { c: cell.c, zw: cell.zerowidth().map(|z| z.to_vec()), fg, bg: cbg, flags: f, ul });
+        let ul = cell
+            .underline_color()
+            .map(|u| colors::resolve(scheme, tcolors, u, false, false));
+        rows[r].push(C {
+            c: cell.c,
+            zw: cell.zerowidth().map(|z| z.to_vec()),
+            fg,
+            bg: cbg,
+            flags: f,
+            ul,
+        });
     }
 
     // cursor
     let cur_row = (cursor.point.line.0 + off) as usize;
     let cur_col = cursor.point.column.0;
     let cursor_visible = cursor.shape != CursorShape::Hidden && cur_row < size.rows && offset == 0;
-    let wide_cursor = rows.get(cur_row).and_then(|r| r.get(cur_col)).is_some_and(|c| c.flags.contains(Flags::WIDE_CHAR));
-    let cur_rect = Rect::from_min_size(pos2(col_x(cur_col), row_y(cur_row)), vec2(m.cell_w * if wide_cursor { 2.0 } else { 1.0 }, m.cell_h));
+    let wide_cursor = rows
+        .get(cur_row)
+        .and_then(|r| r.get(cur_col))
+        .is_some_and(|c| c.flags.contains(Flags::WIDE_CHAR));
+    let cur_rect = Rect::from_min_size(
+        pos2(col_x(cur_col), row_y(cur_row)),
+        vec2(m.cell_w * if wide_cursor { 2.0 } else { 1.0 }, m.cell_h),
+    );
     st.cursor_rect = Some(cur_rect);
     let cursor_color = colors::slot(scheme, tcolors, NamedColor::Cursor as usize);
-    let block = focused && blink_on && cursor_visible && cursor.shape == CursorShape::Block && st.preedit.is_empty();
+    let block = focused
+        && blink_on
+        && cursor_visible
+        && cursor.shape == CursorShape::Block
+        && st.preedit.is_empty();
 
     for (r, cells) in rows.iter().enumerate() {
         let y = row_y(r);
@@ -600,8 +790,16 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                 e += 1;
             }
             if b != bg {
-                let x1 = if e == cells.len() && b == sel_bg { col_x(e) } else { col_x(e) };
-                painter.rect_filled(Rect::from_min_max(pos2(col_x(x), y), pos2(x1, y + m.cell_h)), 0.0, b);
+                let x1 = if e == cells.len() && b == sel_bg {
+                    col_x(e)
+                } else {
+                    col_x(e)
+                };
+                painter.rect_filled(
+                    Rect::from_min_max(pos2(col_x(x), y), pos2(x1, y + m.cell_h)),
+                    0.0,
+                    b,
+                );
             }
             x = e;
         }
@@ -619,9 +817,16 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
             let on_cursor = |i: usize| block && r == cur_row && i == cur_col;
             let fg_of = |i: usize| if on_cursor(i) { bg } else { cells[i].fg };
             let style = |i: usize| (fg_of(i), cells[i].flags & (Flags::BOLD | Flags::ITALIC));
-            let simple = |ch: char, cell: &C| ch.is_ascii_graphic() && cell.zw.is_none() && !cell.flags.contains(Flags::WIDE_CHAR);
+            let simple = |ch: char, cell: &C| {
+                ch.is_ascii_graphic() && cell.zw.is_none() && !cell.flags.contains(Flags::WIDE_CHAR)
+            };
             if !simple(c.c, c) && c.zw.is_none() {
-                let cw = m.cell_w * if c.flags.contains(Flags::WIDE_CHAR) { 2.0 } else { 1.0 };
+                let cw = m.cell_w
+                    * if c.flags.contains(Flags::WIDE_CHAR) {
+                        2.0
+                    } else {
+                        1.0
+                    };
                 let cell = Rect::from_min_size(pos2(col_x(x), y), vec2(cw, m.cell_h));
                 if crate::boxdraw::draw(&painter, cell, c.c, fg_of(x), ctx.pixels_per_point()) {
                     x += 1;
@@ -632,7 +837,10 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
             let mut e = x;
             if simple(c.c, c) {
                 let st0 = style(x);
-                while e < cells.len() && (simple(cells[e].c, &cells[e]) || cells[e].c == ' ') && style(e) == st0 {
+                while e < cells.len()
+                    && (simple(cells[e].c, &cells[e]) || cells[e].c == ' ')
+                    && style(e) == st0
+                {
                     text.push(cells[e].c);
                     e += 1;
                 }
@@ -646,22 +854,58 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                 e = x + 1;
             }
             let (fg, fl) = style(x);
-            let (font, fake_italic) = fonts::font(m.size, fl.contains(Flags::BOLD), fl.contains(Flags::ITALIC), m.faces, m.ready);
-            let mut job = egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: font, color: fg, italics: fake_italic, ..Default::default() });
+            let (font, fake_italic) = fonts::font(
+                m.size,
+                fl.contains(Flags::BOLD),
+                fl.contains(Flags::ITALIC),
+                m.faces,
+                m.ready,
+            );
+            let mut job = egui::text::LayoutJob::single_section(
+                text,
+                egui::TextFormat {
+                    font_id: font,
+                    color: fg,
+                    italics: fake_italic,
+                    ..Default::default()
+                },
+            );
             job.wrap.max_width = f32::INFINITY;
             let g = painter.layout_job(job);
             let mut pos = pos2(col_x(x), y + text_dy);
             if e == x + 1 && !simple(c.c, c) {
                 // center a lone glyph in its cell(s); shrink it if it is too wide
-                let cells_w = m.cell_w * if c.flags.contains(Flags::WIDE_CHAR) { 2.0 } else { 1.0 };
+                let cells_w = m.cell_w
+                    * if c.flags.contains(Flags::WIDE_CHAR) {
+                        2.0
+                    } else {
+                        1.0
+                    };
                 let gw = g.size().x;
                 if gw > cells_w * 1.05 && gw > 0.0 {
                     let k = cells_w / gw;
-                    let (font, fi) = fonts::font(m.size * k, fl.contains(Flags::BOLD), fl.contains(Flags::ITALIC), m.faces, m.ready);
-                    let mut job = egui::text::LayoutJob::single_section(c.c.to_string(), egui::TextFormat { font_id: font, color: fg, italics: fi, ..Default::default() });
+                    let (font, fi) = fonts::font(
+                        m.size * k,
+                        fl.contains(Flags::BOLD),
+                        fl.contains(Flags::ITALIC),
+                        m.faces,
+                        m.ready,
+                    );
+                    let mut job = egui::text::LayoutJob::single_section(
+                        c.c.to_string(),
+                        egui::TextFormat {
+                            font_id: font,
+                            color: fg,
+                            italics: fi,
+                            ..Default::default()
+                        },
+                    );
                     job.wrap.max_width = f32::INFINITY;
                     let g2 = painter.layout_job(job);
-                    let p2 = pos2(col_x(x) + (cells_w - g2.size().x) / 2.0, y + (m.cell_h - g2.size().y) / 2.0);
+                    let p2 = pos2(
+                        col_x(x) + (cells_w - g2.size().x) / 2.0,
+                        y + (m.cell_h - g2.size().y) / 2.0,
+                    );
                     painter.galley(p2, g2, fg);
                     x = e;
                     continue;
@@ -675,7 +919,12 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         for (i, c) in cells.iter().enumerate() {
             let f = c.flags;
             let x0 = col_x(i);
-            let w = m.cell_w * if f.contains(Flags::WIDE_CHAR) { 2.0 } else { 1.0 };
+            let w = m.cell_w
+                * if f.contains(Flags::WIDE_CHAR) {
+                    2.0
+                } else {
+                    1.0
+                };
             let col = c.ul.unwrap_or(c.fg);
             let base = y + m.cell_h - 2.0;
             if f.contains(Flags::DOUBLE_UNDERLINE) {
@@ -683,7 +932,14 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                 painter.hline(x0..=x0 + w, base, Stroke::new(1.0, col));
             } else if f.contains(Flags::UNDERCURL) {
                 let n = 4;
-                let pts: Vec<egui::Pos2> = (0..=n).map(|k| pos2(x0 + w * k as f32 / n as f32, base - if k % 2 == 0 { 0.0 } else { 2.0 })).collect();
+                let pts: Vec<egui::Pos2> = (0..=n)
+                    .map(|k| {
+                        pos2(
+                            x0 + w * k as f32 / n as f32,
+                            base - if k % 2 == 0 { 0.0 } else { 2.0 },
+                        )
+                    })
+                    .collect();
                 painter.add(egui::Shape::line(pts, Stroke::new(1.0, col)));
             } else if f.contains(Flags::DOTTED_UNDERLINE) || f.contains(Flags::DASHED_UNDERLINE) {
                 painter.hline(x0..=x0 + w * 0.5, base, Stroke::new(1.0, col));
@@ -700,24 +956,49 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         let r = (line.0 + off) as usize;
         if r < size.rows {
             let y = row_y(r) + m.cell_h - 1.5;
-            painter.hline(col_x(cols.start)..=col_x(cols.end), y, Stroke::new(1.0, accent));
+            painter.hline(
+                col_x(cols.start)..=col_x(cols.end),
+                y,
+                Stroke::new(1.0, accent),
+            );
         }
     }
     // cursor (non-block shapes, unfocused)
     if cursor_visible && st.preedit.is_empty() {
         let s1 = (1.6 * ctx.pixels_per_point()).round() / ctx.pixels_per_point();
         if !focused {
-            painter.rect_stroke(cur_rect.shrink(0.5), 0.0, Stroke::new(1.0, cursor_color), egui::StrokeKind::Inside);
+            painter.rect_stroke(
+                cur_rect.shrink(0.5),
+                0.0,
+                Stroke::new(1.0, cursor_color),
+                egui::StrokeKind::Inside,
+            );
         } else if blink_on {
             match cursor.shape {
                 CursorShape::Beam => {
-                    painter.rect_filled(Rect::from_min_size(cur_rect.min, vec2(s1.max(1.0), m.cell_h)), 0.0, cursor_color);
+                    painter.rect_filled(
+                        Rect::from_min_size(cur_rect.min, vec2(s1.max(1.0), m.cell_h)),
+                        0.0,
+                        cursor_color,
+                    );
                 }
                 CursorShape::Underline => {
-                    painter.rect_filled(Rect::from_min_max(pos2(cur_rect.min.x, cur_rect.max.y - s1 - 0.5), cur_rect.max), 0.0, cursor_color);
+                    painter.rect_filled(
+                        Rect::from_min_max(
+                            pos2(cur_rect.min.x, cur_rect.max.y - s1 - 0.5),
+                            cur_rect.max,
+                        ),
+                        0.0,
+                        cursor_color,
+                    );
                 }
                 CursorShape::HollowBlock => {
-                    painter.rect_stroke(cur_rect.shrink(0.5), 0.0, Stroke::new(1.0, cursor_color), egui::StrokeKind::Inside);
+                    painter.rect_stroke(
+                        cur_rect.shrink(0.5),
+                        0.0,
+                        Stroke::new(1.0, cursor_color),
+                        egui::StrokeKind::Inside,
+                    );
                 }
                 _ => {}
             }
@@ -732,22 +1013,34 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
         painter.rect_filled(r, 0.0, bg);
         painter.galley(pos2(r.min.x, r.min.y + text_dy), g, fg);
         painter.hline(r.x_range(), r.max.y - 1.0, Stroke::new(1.0, fg));
-        painter.rect_filled(Rect::from_min_size(pos2(r.max.x, r.min.y), vec2(1.5, m.cell_h)), 0.0, cursor_color);
+        painter.rect_filled(
+            Rect::from_min_size(pos2(r.max.x, r.min.y), vec2(1.5, m.cell_h)),
+            0.0,
+            cursor_color,
+        );
     }
 
     // scrollbar: thin thumb, shown when hovering or right after scrolling
     if history > 0 && !mode.contains(TermMode::ALT_SCREEN) {
-        let recent = st.scrollbar_shown.is_some_and(|t| t.elapsed() < Duration::from_millis(1200));
+        let recent = st
+            .scrollbar_shown
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(1200));
         let near = hover.is_some_and(|p| p.x > rect.max.x - 40.0);
         if near || recent || st.scrollbar_drag.is_some() || offset > 0 {
             let total = (history + size.rows) as f32;
             let h = (sb_rect.height() * size.rows as f32 / total).max(24.0);
             let top_frac = (history - offset) as f32 / total;
-            let y = sb_rect.min.y + (sb_rect.height() - h) * (top_frac / ((total - size.rows as f32) / total)).clamp(0.0, 1.0);
+            let y = sb_rect.min.y
+                + (sb_rect.height() - h)
+                    * (top_frac / ((total - size.rows as f32) / total)).clamp(0.0, 1.0);
             let wide = on_scrollbar || st.scrollbar_drag.is_some();
             let w = if wide { 6.0 } else { 3.0 };
             let thumb = Rect::from_min_size(pos2(sb_rect.max.x - w - 1.0, y), vec2(w, h));
-            let col = if scheme.dark { Color32::from_white_alpha(if wide { 130 } else { 80 }) } else { Color32::from_black_alpha(if wide { 120 } else { 70 }) };
+            let col = if scheme.dark {
+                Color32::from_white_alpha(if wide { 130 } else { 80 })
+            } else {
+                Color32::from_black_alpha(if wide { 120 } else { 70 })
+            };
             painter.rect_filled(thumb, w / 2.0, col);
             if recent {
                 ctx.request_repaint_after(Duration::from_millis(300));
@@ -763,7 +1056,12 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
             let (pt, _, _, _) = point_at(m, origin, size, term.grid().display_offset(), p);
             link_at(&term, pt).map(|(u, _)| u)
         });
-        let has_sel = s.term.lock().selection.as_ref().is_some_and(|x| !x.is_empty());
+        let has_sel = s
+            .term
+            .lock()
+            .selection
+            .as_ref()
+            .is_some_and(|x| !x.is_empty());
         resp.context_menu(|ui| {
             use w11ui::icons::Icon;
             w11ui::ctxmenu::begin(ui);
@@ -779,43 +1077,105 @@ pub fn show(ui: &mut Ui, rect: Rect, s: &Session, st: &mut PaneView, focused: bo
                 d.get_temp::<Option<String>>(k).flatten()
             });
             if let Some(u) = link {
-                if w11ui::ctxmenu::item(ui, Some(Icon::Open), &tr!("menu.open_link"), "Ctrl+Click", true).clicked() {
+                if w11ui::ctxmenu::item(
+                    ui,
+                    Some(Icon::Open),
+                    &tr!("menu.open_link"),
+                    "Ctrl+Click",
+                    true,
+                )
+                .clicked()
+                {
                     pick(ui, MenuAction::OpenLink(u.clone()));
                 }
-                if w11ui::ctxmenu::item(ui, Some(Icon::Link), &tr!("menu.copy_link"), "", true).clicked() {
+                if w11ui::ctxmenu::item(ui, Some(Icon::Link), &tr!("menu.copy_link"), "", true)
+                    .clicked()
+                {
                     pick(ui, MenuAction::CopyLink(u));
                 }
                 w11ui::ctxmenu::separator(ui);
             }
-            if w11ui::ctxmenu::item(ui, Some(Icon::Copy), &tr!("menu.copy"), "Ctrl+Shift+C", has_sel).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::Copy),
+                &tr!("menu.copy"),
+                "Ctrl+Shift+C",
+                has_sel,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::Copy);
             }
-            if w11ui::ctxmenu::item(ui, Some(Icon::Paste), &tr!("menu.paste"), "Ctrl+Shift+V", true).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::Paste),
+                &tr!("menu.paste"),
+                "Ctrl+Shift+V",
+                true,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::Paste);
             }
-            if w11ui::ctxmenu::item(ui, None, &tr!("menu.select_all"), "Ctrl+Shift+A", true).clicked() {
+            if w11ui::ctxmenu::item(ui, None, &tr!("menu.select_all"), "Ctrl+Shift+A", true)
+                .clicked()
+            {
                 pick(ui, MenuAction::SelectAll);
             }
-            if w11ui::ctxmenu::item(ui, Some(Icon::Search), &tr!("menu.find"), "Ctrl+Shift+F", true).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::Search),
+                &tr!("menu.find"),
+                "Ctrl+Shift+F",
+                true,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::Find);
             }
             w11ui::ctxmenu::separator(ui);
-            if w11ui::ctxmenu::item(ui, Some(Icon::ViewDetails), &tr!("menu.split_right"), "Alt+Shift++", true).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::ViewDetails),
+                &tr!("menu.split_right"),
+                "Alt+Shift++",
+                true,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::SplitRight);
             }
-            if w11ui::ctxmenu::item(ui, Some(Icon::PreviewPane), &tr!("menu.split_down"), "Alt+Shift+-", true).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::PreviewPane),
+                &tr!("menu.split_down"),
+                "Alt+Shift+-",
+                true,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::SplitDown);
             }
             w11ui::ctxmenu::separator(ui);
-            if w11ui::ctxmenu::item(ui, Some(Icon::Delete), &tr!("menu.clear"), "", true).clicked() {
+            if w11ui::ctxmenu::item(ui, Some(Icon::Delete), &tr!("menu.clear"), "", true).clicked()
+            {
                 pick(ui, MenuAction::Clear);
             }
-            if w11ui::ctxmenu::item(ui, Some(Icon::Close), &tr!("menu.close_pane"), "Ctrl+Shift+W", true).clicked() {
+            if w11ui::ctxmenu::item(
+                ui,
+                Some(Icon::Close),
+                &tr!("menu.close_pane"),
+                "Ctrl+Shift+W",
+                true,
+            )
+            .clicked()
+            {
                 pick(ui, MenuAction::ClosePane);
             }
         });
         if !resp.context_menu_opened() {
-            ui.ctx().data_mut(|d| d.remove::<Option<String>>(egui::Id::unique(("wt-menu-link", s.id))));
+            ui.ctx()
+                .data_mut(|d| d.remove::<Option<String>>(egui::Id::unique(("wt-menu-link", s.id))));
         }
     }
     out
@@ -834,8 +1194,20 @@ pub fn key_bytes(key: Key, mods: Modifiers, mode: TermMode) -> Option<Vec<u8>> {
             format!("\x1b[{final_}").into_bytes()
         }
     };
-    let tilde = |n: u8| -> Vec<u8> { if m > 1 { format!("\x1b[{n};{m}~").into_bytes() } else { format!("\x1b[{n}~").into_bytes() } };
-    let ss3 = |final_: char| -> Vec<u8> { if m > 1 { format!("\x1b[1;{m}{final_}").into_bytes() } else { format!("\x1bO{final_}").into_bytes() } };
+    let tilde = |n: u8| -> Vec<u8> {
+        if m > 1 {
+            format!("\x1b[{n};{m}~").into_bytes()
+        } else {
+            format!("\x1b[{n}~").into_bytes()
+        }
+    };
+    let ss3 = |final_: char| -> Vec<u8> {
+        if m > 1 {
+            format!("\x1b[1;{m}{final_}").into_bytes()
+        } else {
+            format!("\x1bO{final_}").into_bytes()
+        }
+    };
     let esc = |mut v: Vec<u8>| {
         if mods.alt {
             v.insert(0, 0x1b);
@@ -865,7 +1237,11 @@ pub fn key_bytes(key: Key, mods: Modifiers, mode: TermMode) -> Option<Vec<u8>> {
         Key::F10 => tilde(21),
         Key::F11 => tilde(23),
         Key::F12 => tilde(24),
-        Key::Enter => esc(if mode.contains(TermMode::LINE_FEED_NEW_LINE) { b"\r\n".to_vec() } else { b"\r".to_vec() }),
+        Key::Enter => esc(if mode.contains(TermMode::LINE_FEED_NEW_LINE) {
+            b"\r\n".to_vec()
+        } else {
+            b"\r".to_vec()
+        }),
         Key::Tab if mods.shift => b"\x1b[Z".to_vec(),
         Key::Tab => esc(b"\t".to_vec()),
         Key::Backspace if mods.ctrl => esc(vec![0x08]),
@@ -900,7 +1276,10 @@ pub fn key_bytes(key: Key, mods: Modifiers, mode: TermMode) -> Option<Vec<u8>> {
 pub fn paste_bytes(text: &str, mode: TermMode) -> Vec<u8> {
     if mode.contains(TermMode::BRACKETED_PASTE) {
         // no escape characters inside, so the paste cannot end the bracket early
-        let t: String = text.chars().filter(|&c| c != '\x1b' && c != '\x03').collect();
+        let t: String = text
+            .chars()
+            .filter(|&c| c != '\x1b' && c != '\x03')
+            .collect();
         format!("\x1b[200~{}\x1b[201~", t.replace("\r\n", "\n")).into_bytes()
     } else {
         text.replace("\r\n", "\r").replace('\n', "\r").into_bytes()

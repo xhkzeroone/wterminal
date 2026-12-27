@@ -37,8 +37,22 @@ pub const DARK: Scheme = Scheme {
     bg: c(0x181818),
     cursor: c(0xEDEDED),
     ansi: [
-        c(0x2A2A2A), c(0xE5534B), c(0x57AB5A), c(0xD4A72C), c(0x4A8FE0), c(0xB675D8), c(0x39B3B3), c(0xC4C4C4),
-        c(0x6E6E6E), c(0xFF7A70), c(0x7FD27A), c(0xF2CC60), c(0x76AEF5), c(0xD9A2F2), c(0x6ADBD8), c(0xF5F5F5),
+        c(0x2A2A2A),
+        c(0xE5534B),
+        c(0x57AB5A),
+        c(0xD4A72C),
+        c(0x4A8FE0),
+        c(0xB675D8),
+        c(0x39B3B3),
+        c(0xC4C4C4),
+        c(0x6E6E6E),
+        c(0xFF7A70),
+        c(0x7FD27A),
+        c(0xF2CC60),
+        c(0x76AEF5),
+        c(0xD9A2F2),
+        c(0x6ADBD8),
+        c(0xF5F5F5),
     ],
     dark: true,
 };
@@ -49,8 +63,22 @@ pub const LIGHT: Scheme = Scheme {
     bg: c(0xFAFAFA),
     cursor: c(0x262626),
     ansi: [
-        c(0x262626), c(0xC4302B), c(0x2D8A34), c(0x9A6B00), c(0x2463C7), c(0x8E44AD), c(0x16808A), c(0xB8B8B8),
-        c(0x6B6B6B), c(0xE0483F), c(0x3FA648), c(0xB58600), c(0x3B7CE0), c(0xA75FC7), c(0x2296A0), c(0x8C8C8C),
+        c(0x262626),
+        c(0xC4302B),
+        c(0x2D8A34),
+        c(0x9A6B00),
+        c(0x2463C7),
+        c(0x8E44AD),
+        c(0x16808A),
+        c(0xB8B8B8),
+        c(0x6B6B6B),
+        c(0xE0483F),
+        c(0x3FA648),
+        c(0xB58600),
+        c(0x3B7CE0),
+        c(0xA75FC7),
+        c(0x2296A0),
+        c(0x8C8C8C),
     ],
     dark: false,
 };
@@ -62,8 +90,22 @@ pub const AUBERGINE: Scheme = Scheme {
     bg: c(0x300A24),
     cursor: c(0xEEEEEC),
     ansi: [
-        c(0x2E3436), c(0xCC0000), c(0x4E9A06), c(0xC4A000), c(0x3465A4), c(0x75507B), c(0x06989A), c(0xD3D7CF),
-        c(0x555753), c(0xEF2929), c(0x8AE234), c(0xFCE94F), c(0x729FCF), c(0xAD7FA8), c(0x34E2E2), c(0xEEEEEC),
+        c(0x2E3436),
+        c(0xCC0000),
+        c(0x4E9A06),
+        c(0xC4A000),
+        c(0x3465A4),
+        c(0x75507B),
+        c(0x06989A),
+        c(0xD3D7CF),
+        c(0x555753),
+        c(0xEF2929),
+        c(0x8AE234),
+        c(0xFCE94F),
+        c(0x729FCF),
+        c(0xAD7FA8),
+        c(0x34E2E2),
+        c(0xEEEEEC),
     ],
     dark: true,
 };
@@ -86,7 +128,11 @@ impl SchemeChoice {
 }
 
 pub fn rgb(c: Color32) -> Rgb {
-    Rgb { r: c.r(), g: c.g(), b: c.b() }
+    Rgb {
+        r: c.r(),
+        g: c.g(),
+        b: c.b(),
+    }
 }
 
 fn from_rgb(c: Rgb) -> Color32 {
@@ -116,17 +162,25 @@ pub fn slot(s: &Scheme, over: &Colors, i: usize) -> Color32 {
     }
     match i {
         0..=255 => indexed(s, i as u8),
-        x if x == NamedColor::Foreground as usize || x == NamedColor::BrightForeground as usize => s.fg,
+        x if x == NamedColor::Foreground as usize || x == NamedColor::BrightForeground as usize => {
+            s.fg
+        }
         x if x == NamedColor::Background as usize => s.bg,
         x if x == NamedColor::Cursor as usize => s.cursor,
         x if x == NamedColor::DimForeground as usize => dim(s.fg),
-        x if (NamedColor::DimBlack as usize..=NamedColor::DimWhite as usize).contains(&x) => dim(s.ansi[x - NamedColor::DimBlack as usize]),
+        x if (NamedColor::DimBlack as usize..=NamedColor::DimWhite as usize).contains(&x) => {
+            dim(s.ansi[x - NamedColor::DimBlack as usize])
+        }
         _ => s.fg,
     }
 }
 
 pub fn dim(c: Color32) -> Color32 {
-    Color32::from_rgb((c.r() as f32 * 0.66) as u8, (c.g() as f32 * 0.66) as u8, (c.b() as f32 * 0.66) as u8)
+    Color32::from_rgb(
+        (c.r() as f32 * 0.66) as u8,
+        (c.g() as f32 * 0.66) as u8,
+        (c.b() as f32 * 0.66) as u8,
+    )
 }
 
 /// Resolve a cell color. `bold` brightens the 8 basic colors (like most terminals).

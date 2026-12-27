@@ -37,13 +37,20 @@ fn main() -> eframe::Result {
         match a.to_str().unwrap_or("") {
             TAKE_ARG => take = args.next().map(std::path::PathBuf::from),
             "-p" | "--profile" => profile = args.next().map(|p| p.to_string_lossy().into_owned()),
-            "-d" | "--working-directory" | "--workdir" => cwd = args.next().map(std::path::PathBuf::from),
+            "-d" | "--working-directory" | "--workdir" => {
+                cwd = args.next().map(std::path::PathBuf::from)
+            }
             "-e" | "-x" | "--command" | "--" => {
-                let rest: Vec<String> = args.by_ref().map(|a| a.to_string_lossy().into_owned()).collect();
+                let rest: Vec<String> = args
+                    .by_ref()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect();
                 // one argument with spaces is a shell command line (`-e "vim notes.txt"`)
                 command = match rest.as_slice() {
                     [] => None,
-                    [one] if one.contains(char::is_whitespace) => Some(vec!["/bin/sh".into(), "-c".into(), one.clone()]),
+                    [one] if one.contains(char::is_whitespace) => {
+                        Some(vec!["/bin/sh".into(), "-c".into(), one.clone()])
+                    }
                     _ => Some(rest),
                 };
             }
@@ -60,12 +67,25 @@ fn main() -> eframe::Result {
     }
     // started from a file manager or another program: open where it was started
     if cwd.is_none() && take.is_none() {
-        cwd = std::env::current_dir().ok().filter(|d| d.as_os_str() != "/");
+        cwd = std::env::current_dir()
+            .ok()
+            .filter(|d| d.as_os_str() != "/");
     }
     let settings = settings::Settings::load();
     settings::init_language(&settings);
     let mut opts = w11ui::chrome::native_options("WTerminal", "wterminal", [960.0, 600.0]);
     // transparent surface, so the terminal background can be see-through (Settings › opacity)
-    opts.viewport = opts.viewport.with_min_inner_size([420.0, 260.0]).with_transparent(true);
-    eframe::run_native("wterminal", opts, Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings, take, profile, cwd, command)))))
+    opts.viewport = opts
+        .viewport
+        .with_min_inner_size([420.0, 260.0])
+        .with_transparent(true);
+    eframe::run_native(
+        "wterminal",
+        opts,
+        Box::new(move |cc| {
+            Ok(Box::new(app::App::new(
+                cc, settings, take, profile, cwd, command,
+            )))
+        }),
+    )
 }

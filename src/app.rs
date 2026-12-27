@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use alacritty_terminal::grid::Scroll;
-use alacritty_terminal::selection::{Selection, SelectionType};
-use alacritty_terminal::index::{Column, Point, Side};
 use alacritty_terminal::grid::Dimensions;
-use egui::{pos2, vec2, Color32, Event, Key, Modifiers, Rect, Sense, Stroke, Ui};
+use alacritty_terminal::grid::Scroll;
+use alacritty_terminal::index::{Column, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
+use egui::{Color32, Event, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
 use w11ui::dnd::{Dnd, DndEvent};
 use w11ui::icons::Icon;
 use w11ui::tabdrag::{Outcome, TabDrag};
@@ -122,7 +122,14 @@ fn search_id() -> egui::Id {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, take: Option<PathBuf>, profile: Option<String>, cwd: Option<PathBuf>, command: Option<Vec<String>>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        settings: Settings,
+        take: Option<PathBuf>,
+        profile: Option<String>,
+        cwd: Option<PathBuf>,
+        command: Option<Vec<String>>,
+    ) -> Self {
         let ctx = &cc.egui_ctx;
         w11ui::style::install(ctx, &w11ui::style::Options::default());
         // Ctrl+= / Ctrl+- / Ctrl+0 zoom the terminal text, not the whole window
@@ -181,7 +188,11 @@ impl App {
             ok = app.open_command(ctx, cmd, cwd.clone());
         }
         if !ok {
-            let idx = profile.and_then(|n| app.profiles.iter().position(|p| p.name == n || p.program == n));
+            let idx = profile.and_then(|n| {
+                app.profiles
+                    .iter()
+                    .position(|p| p.name == n || p.program == n)
+            });
             app.open_tab(ctx, idx, cwd);
         }
         app
@@ -190,18 +201,27 @@ impl App {
     // ---- helpers --------------------------------------------------------------------------
 
     fn scheme(&self, ctx: &egui::Context) -> &'static Scheme {
-        self.settings.scheme.scheme(ctx.global_style().visuals.dark_mode)
+        self.settings
+            .scheme
+            .scheme(ctx.global_style().visuals.dark_mode)
     }
 
     /// The active tab flows into the terminal: window background = terminal background.
     fn apply_scheme_to_style(&self, ctx: &egui::Context) {
         let s = self.settings.scheme;
-        for (theme, dark, default) in [(egui::Theme::Dark, true, egui::Visuals::dark().panel_fill), (egui::Theme::Light, false, egui::Visuals::light().panel_fill)] {
+        for (theme, dark, default) in [
+            (egui::Theme::Dark, true, egui::Visuals::dark().panel_fill),
+            (egui::Theme::Light, false, egui::Visuals::light().panel_fill),
+        ] {
             let sc = s.scheme(dark);
             // only when the scheme is as dark as the theme: a light terminal in a dark window
             // keeps the window's own colors
             // Aubergine colors only the terminal itself; the tab strip keeps the window's colors
-            let fill = if sc.dark == dark && s != crate::colors::SchemeChoice::Aubergine { sc.bg } else { default };
+            let fill = if sc.dark == dark && s != crate::colors::SchemeChoice::Aubergine {
+                sc.bg
+            } else {
+                default
+            };
             ctx.style_mut_of(theme, |st| st.visuals.panel_fill = fill);
         }
     }
@@ -210,7 +230,16 @@ impl App {
     fn menu_bar(&mut self, ui: &mut Ui, items: &[MenuItem<Act>]) {
         let mut out = vec![];
         egui::Panel::top("menubar")
-            .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin { left: 6, right: 6, top: 2, bottom: 2 }))
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().panel_fill)
+                    .inner_margin(egui::Margin {
+                        left: 6,
+                        right: 6,
+                        top: 2,
+                        bottom: 2,
+                    }),
+            )
             .show_separator_line(false)
             .show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
@@ -230,7 +259,10 @@ impl App {
     }
 
     fn default_profile(&self) -> usize {
-        self.profiles.iter().position(|p| p.name == self.settings.default_profile).unwrap_or(0)
+        self.profiles
+            .iter()
+            .position(|p| p.name == self.settings.default_profile)
+            .unwrap_or(0)
     }
 
     fn metrics(&self, ctx: &egui::Context) -> Metrics {
@@ -246,17 +278,47 @@ impl App {
         self.focused().map(|p| p.s.clone())
     }
 
-    fn spawn(&mut self, ctx: &egui::Context, profile: usize, cwd: Option<PathBuf>, size: Size) -> Option<u64> {
-        let p = self.profiles.get(profile).cloned().unwrap_or_else(|| self.profiles[0].clone());
+    fn spawn(
+        &mut self,
+        ctx: &egui::Context,
+        profile: usize,
+        cwd: Option<PathBuf>,
+        size: Size,
+    ) -> Option<u64> {
+        let p = self
+            .profiles
+            .get(profile)
+            .cloned()
+            .unwrap_or_else(|| self.profiles[0].clone());
         self.spawn_command(ctx, p.command(cwd), &p.name, size)
     }
 
-    fn spawn_command(&mut self, ctx: &egui::Context, cmd: crate::pty::Command, name: &str, size: Size) -> Option<u64> {
+    fn spawn_command(
+        &mut self,
+        ctx: &egui::Context,
+        cmd: crate::pty::Command,
+        name: &str,
+        size: Size,
+    ) -> Option<u64> {
         let scheme = self.scheme(ctx).clone();
-        match Session::spawn(ctx, &cmd, name, size, &self.settings.session_options(), &scheme) {
+        match Session::spawn(
+            ctx,
+            &cmd,
+            name,
+            size,
+            &self.settings.session_options(),
+            &scheme,
+        ) {
             Ok(s) => {
                 let id = s.id;
-                self.panes.insert(id, Pane { s, view: PaneView::default(), exit_note: None });
+                self.panes.insert(
+                    id,
+                    Pane {
+                        s,
+                        view: PaneView::default(),
+                        exit_note: None,
+                    },
+                );
                 Some(id)
             }
             Err(e) => {
@@ -279,20 +341,47 @@ impl App {
         if let Some(id) = self.spawn(ctx, profile, cwd, size) {
             let tid = format!("t{}", self.next_tab);
             self.next_tab += 1;
-            self.tabs.push(Tab { id: tid, root: Node::Leaf(id), focus: id });
+            self.tabs.push(Tab {
+                id: tid,
+                root: Node::Leaf(id),
+                focus: id,
+            });
             self.active = self.tabs.len() - 1;
         }
     }
 
     /// A tab running `cmd` (from `-e`) instead of a shell.
-    fn open_command(&mut self, ctx: &egui::Context, mut cmd: Vec<String>, cwd: Option<PathBuf>) -> bool {
+    fn open_command(
+        &mut self,
+        ctx: &egui::Context,
+        mut cmd: Vec<String>,
+        cwd: Option<PathBuf>,
+    ) -> bool {
         let program = cmd.remove(0);
-        let name = std::path::Path::new(&program).file_name().map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
+        let name = std::path::Path::new(&program)
+            .file_name()
+            .map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
         let size = self.metrics(ctx).grid_size(self.area);
-        let Some(id) = self.spawn_command(ctx, crate::pty::Command { program, args: cmd, login: false, cwd }, &name, size) else { return false };
+        let Some(id) = self.spawn_command(
+            ctx,
+            crate::pty::Command {
+                program,
+                args: cmd,
+                login: false,
+                cwd,
+            },
+            &name,
+            size,
+        ) else {
+            return false;
+        };
         let tid = format!("t{}", self.next_tab);
         self.next_tab += 1;
-        self.tabs.push(Tab { id: tid, root: Node::Leaf(id), focus: id });
+        self.tabs.push(Tab {
+            id: tid,
+            root: Node::Leaf(id),
+            focus: id,
+        });
         self.active = self.tabs.len() - 1;
         true
     }
@@ -302,17 +391,33 @@ impl App {
     }
 
     fn split(&mut self, ctx: &egui::Context, side_by_side: Option<bool>) {
-        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(t) = self.tabs.get(self.active) else {
+            return;
+        };
         let focus = t.focus;
         let mut rects = vec![];
         t.root.rects(self.area, &mut rects);
-        let r = rects.iter().find(|(id, _)| *id == focus).map_or(self.area, |x| x.1);
+        let r = rects
+            .iter()
+            .find(|(id, _)| *id == focus)
+            .map_or(self.area, |x| x.1);
         let sbs = side_by_side.unwrap_or(r.width() >= r.height());
-        let half = if sbs { Rect::from_min_size(r.min, vec2(r.width() / 2.0, r.height())) } else { Rect::from_min_size(r.min, vec2(r.width(), r.height() / 2.0)) };
+        let half = if sbs {
+            Rect::from_min_size(r.min, vec2(r.width() / 2.0, r.height()))
+        } else {
+            Rect::from_min_size(r.min, vec2(r.width(), r.height() / 2.0))
+        };
         let size = self.metrics(ctx).grid_size(half);
-        let prof = self.focused().and_then(|p| self.profile_index(&p.s.profile));
+        let prof = self
+            .focused()
+            .and_then(|p| self.profile_index(&p.s.profile));
         let cwd = self.focused().and_then(|p| p.s.pty.cwd());
-        if let Some(id) = self.spawn(ctx, prof.unwrap_or_else(|| self.default_profile()), cwd, size) {
+        if let Some(id) = self.spawn(
+            ctx,
+            prof.unwrap_or_else(|| self.default_profile()),
+            cwd,
+            size,
+        ) {
             let t = &mut self.tabs[self.active];
             t.root.split(focus, id, sbs);
             t.focus = id;
@@ -320,7 +425,10 @@ impl App {
     }
 
     fn busy_in(&self, ids: &[u64]) -> Option<String> {
-        ids.iter().filter_map(|id| self.panes.get(id)).find(|p| p.s.exit_code().is_none() && p.s.pty.busy()).map(|p| p.s.pty.foreground_name().unwrap_or_default())
+        ids.iter()
+            .filter_map(|id| self.panes.get(id))
+            .find(|p| p.s.exit_code().is_none() && p.s.pty.busy())
+            .map(|p| p.s.pty.foreground_name().unwrap_or_default())
     }
 
     fn close_pane(&mut self, ctx: &egui::Context, id: u64, force: bool) {
@@ -376,7 +484,9 @@ impl App {
     }
 
     fn copy_selection(&self, ctx: &egui::Context, clear: bool) -> bool {
-        let Some(s) = self.focused_session() else { return false };
+        let Some(s) = self.focused_session() else {
+            return false;
+        };
         let mut t = s.term.lock();
         let text = t.selection_to_string().filter(|x| !x.is_empty());
         if let Some(text) = text {
@@ -404,7 +514,9 @@ impl App {
                 spawn_window(&[]);
             }
             Act::DuplicateTab => {
-                let prof = self.focused().and_then(|p| self.profile_index(&p.s.profile));
+                let prof = self
+                    .focused()
+                    .and_then(|p| self.profile_index(&p.s.profile));
                 let cwd = self.focused().and_then(|p| p.s.pty.cwd());
                 self.open_tab(ctx, prof, cwd);
             }
@@ -452,8 +564,16 @@ impl App {
             Act::SelectAll => {
                 if let Some(s) = self.focused_session() {
                     let mut t = s.term.lock();
-                    let (top, bottom, last) = (t.grid().topmost_line(), t.grid().bottommost_line(), t.grid().last_column());
-                    let mut sel = Selection::new(SelectionType::Simple, Point::new(top, Column(0)), Side::Left);
+                    let (top, bottom, last) = (
+                        t.grid().topmost_line(),
+                        t.grid().bottommost_line(),
+                        t.grid().last_column(),
+                    );
+                    let mut sel = Selection::new(
+                        SelectionType::Simple,
+                        Point::new(top, Column(0)),
+                        Side::Left,
+                    );
                     sel.update(Point::new(bottom, last), Side::Right);
                     t.selection = Some(sel);
                 }
@@ -510,28 +630,60 @@ impl App {
         make_offer(&self.panes, tab)
     }
 
-
-
-    fn receive(&mut self, ctx: &egui::Context, path: &std::path::Path, at: usize) -> std::io::Result<()> {
+    fn receive(
+        &mut self,
+        ctx: &egui::Context,
+        path: &std::path::Path,
+        at: usize,
+    ) -> std::io::Result<()> {
         let (st, fds) = handoff::take(path)?;
         let scheme = self.scheme(ctx).clone();
         let opts = self.settings.session_options();
         let mut ids = vec![];
         for (p, fd) in st.panes.into_iter().zip(fds) {
-            let s = Session::adopt(ctx, fd, p.pid, &p.profile, Size { cols: p.cols.max(2), rows: p.rows.max(1) }, &opts, &scheme, p.replay.into_bytes(), p.title)?;
+            let s = Session::adopt(
+                ctx,
+                fd,
+                p.pid,
+                &p.profile,
+                Size {
+                    cols: p.cols.max(2),
+                    rows: p.rows.max(1),
+                },
+                &opts,
+                &scheme,
+                p.replay.into_bytes(),
+                p.title,
+            )?;
             s.pty.nudge();
             ids.push(s.id);
-            self.panes.insert(s.id, Pane { s, view: PaneView::default(), exit_note: None });
+            self.panes.insert(
+                s.id,
+                Pane {
+                    s,
+                    view: PaneView::default(),
+                    exit_note: None,
+                },
+            );
         }
         if ids.is_empty() {
             return Err(std::io::Error::other("empty tab"));
         }
-        let root = st.layout.renumber(&|i| ids.get(i as usize).copied().unwrap_or(ids[0]));
+        let root = st
+            .layout
+            .renumber(&|i| ids.get(i as usize).copied().unwrap_or(ids[0]));
         let focus = ids.get(st.focus).copied().unwrap_or(ids[0]);
         let tid = format!("t{}", self.next_tab);
         self.next_tab += 1;
         let at = at.min(self.tabs.len());
-        self.tabs.insert(at, Tab { id: tid, root, focus });
+        self.tabs.insert(
+            at,
+            Tab {
+                id: tid,
+                root,
+                focus,
+            },
+        );
         self.active = at;
         Ok(())
     }
@@ -566,7 +718,9 @@ impl App {
                 }
             }
             Outcome::Detach { id, payload } => {
-                let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
+                let Some(i) = self.tabs.iter().position(|t| t.id == id) else {
+                    return;
+                };
                 let path = match payload {
                     Some(p) => p,
                     None => match self.make_offer(&self.tabs[i]) {
@@ -641,10 +795,20 @@ impl App {
             self.tab_outcome(ctx, o);
         }
         // files dropped on the terminal: their paths, quoted, like other terminals
-        dropped.extend(ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>()));
+        dropped.extend(ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect::<Vec<_>>()
+        }));
         if !dropped.is_empty() {
             if let Some(s) = self.focused_session() {
-                let text: Vec<String> = dropped.iter().map(|p| shell_quote(&p.to_string_lossy())).collect();
+                let text: Vec<String> = dropped
+                    .iter()
+                    .map(|p| shell_quote(&p.to_string_lossy()))
+                    .collect();
                 let mode = *s.term.lock().mode();
                 s.write(view::paste_bytes(&(text.join(" ") + " "), mode));
             }
@@ -660,7 +824,9 @@ impl App {
         let a = m.alt && !m.shift && !m.ctrl;
         let digit = |k: Key| -> Option<usize> {
             use Key::*;
-            [Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9].iter().position(|x| *x == k)
+            [Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9]
+                .iter()
+                .position(|x| *x == k)
         };
         Some(match key {
             Key::T if cs => Act::NewTab(None),
@@ -709,21 +875,40 @@ impl App {
             }
             k if m.ctrl && m.alt && !m.shift && digit(k).is_some() => {
                 let i = digit(k).unwrap();
-                Act::GoTab(if i == 8 { self.tabs.len().saturating_sub(1) } else { i })
+                Act::GoTab(if i == 8 {
+                    self.tabs.len().saturating_sub(1)
+                } else {
+                    i
+                })
             }
             _ => return None,
         })
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        let has_sel = self.focused_session().is_some_and(|s| s.term.lock().selection.as_ref().is_some_and(|x| !x.is_empty()));
+        let has_sel = self.focused_session().is_some_and(|s| {
+            s.term
+                .lock()
+                .selection
+                .as_ref()
+                .is_some_and(|x| !x.is_empty())
+        });
         let mut acts = vec![];
         let text_focus = self.text_focus;
         ctx.input_mut(|i| {
             i.events.retain(|e| {
-                if let Event::Key { key, pressed: true, modifiers, .. } = e {
+                if let Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = e
+                {
                     // in the search box, keep the editing keys for it
-                    if text_focus && !(modifiers.ctrl && modifiers.shift) && !matches!(key, Key::Tab | Key::F11) {
+                    if text_focus
+                        && !(modifiers.ctrl && modifiers.shift)
+                        && !matches!(key, Key::Tab | Key::F11)
+                    {
                         return true;
                     }
                     if let Some(a) = self.shortcut(*key, *modifiers, has_sel) {
@@ -746,25 +931,41 @@ impl App {
 
     /// Keyboard input for the focused pane.
     fn pane_input(&mut self, ctx: &egui::Context) {
-        let Some(t) = self.tabs.get(self.active) else { return };
+        let Some(t) = self.tabs.get(self.active) else {
+            return;
+        };
         let id = t.focus;
         let events = ctx.input(|i| i.events.clone());
         let mods = ctx.input(|i| i.modifiers);
         let mut close = false;
-        let Some(p) = self.panes.get_mut(&id) else { return };
+        let Some(p) = self.panes.get_mut(&id) else {
+            return;
+        };
         let s = p.s.clone();
         let mode = *s.term.lock().mode();
         let mut typed = false;
         let mut ime_edit = false;
         for ev in events {
             if p.exit_note.is_some() {
-                if matches!(ev, Event::Key { pressed: true, key: Key::Enter | Key::Escape | Key::Space, .. }) {
+                if matches!(
+                    ev,
+                    Event::Key {
+                        pressed: true,
+                        key: Key::Enter | Key::Escape | Key::Space,
+                        ..
+                    }
+                ) {
                     close = true;
                 }
                 continue;
             }
             match ev {
-                Event::Key { key, pressed: true, modifiers, .. } => {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
                     if let Some(b) = view::key_bytes(key, modifiers, mode) {
                         s.write(b);
                         typed = true;
@@ -826,24 +1027,55 @@ impl App {
             .iter()
             .map(|t| {
                 let p = self.panes.get(&t.focus);
-                let title = p.and_then(|p| p.s.title()).filter(|x| !x.trim().is_empty()).unwrap_or_else(|| p.map_or_else(String::new, |p| p.s.profile.clone()));
+                let title = p
+                    .and_then(|p| p.s.title())
+                    .filter(|x| !x.trim().is_empty())
+                    .unwrap_or_else(|| p.map_or_else(String::new, |p| p.s.profile.clone()));
                 let n = t.root.leaves().len();
-                let tip = if n > 1 { format!("{title}\n{}", tr!("tab.panes", n = n)) } else { title.clone() };
+                let tip = if n > 1 {
+                    format!("{title}\n{}", tr!("tab.panes", n = n))
+                } else {
+                    title.clone()
+                };
                 (title, tip)
             })
             .collect();
         let mut menu_act = None;
         let open_menu = std::mem::take(&mut self.open_menu);
         let strip = w11ui::chrome::title_bar(ui, "titlebar", |ui| {
-            let tabs: Vec<w11ui::tabs::Tab<'_>> = titles.iter().map(|(t, tip)| w11ui::tabs::Tab { title: t, tooltip: Some(tip), icon: TabIcon::Line(Icon::Terminal, None), modified: false }).collect();
-            let out = w11ui::tabs::tab_strip_ex(ui, &tabs, self.active, 80.0 + 30.0, self.tabdrag.drop_x());
+            let tabs: Vec<w11ui::tabs::Tab<'_>> = titles
+                .iter()
+                .map(|(t, tip)| w11ui::tabs::Tab {
+                    title: t,
+                    tooltip: Some(tip),
+                    icon: TabIcon::Line(Icon::Terminal, None),
+                    modified: false,
+                })
+                .collect();
+            let out = w11ui::tabs::tab_strip_ex(
+                ui,
+                &tabs,
+                self.active,
+                80.0 + 30.0,
+                self.tabdrag.drop_x(),
+            );
             // ▾ next to "+": the profile menu, like Windows Terminal
-            let (full, resp) = ui.allocate_exact_size(vec2(26.0, w11ui::chrome::BAR_HEIGHT), Sense::click());
-            let r = Rect::from_center_size(pos2(full.center().x - 4.0, full.center().y + 3.0), vec2(24.0, 28.0));
+            let (full, resp) =
+                ui.allocate_exact_size(vec2(26.0, w11ui::chrome::BAR_HEIGHT), Sense::click());
+            let r = Rect::from_center_size(
+                pos2(full.center().x - 4.0, full.center().y + 3.0),
+                vec2(24.0, 28.0),
+            );
             if resp.hovered() {
-                ui.painter().rect_filled(r, 5.0, ui.visuals().widgets.hovered.weak_bg_fill);
+                ui.painter()
+                    .rect_filled(r, 5.0, ui.visuals().widgets.hovered.weak_bg_fill);
             }
-            w11ui::icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(10.0, 10.0)), Icon::ChevronDown, ui.visuals().text_color());
+            w11ui::icons::paint(
+                ui.painter(),
+                Rect::from_center_size(r.center(), vec2(10.0, 10.0)),
+                Icon::ChevronDown,
+                ui.visuals().text_color(),
+            );
             let resp = resp.on_hover_text(tr!("menu.profiles"));
             if open_menu {
                 egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
@@ -851,23 +1083,46 @@ impl App {
             egui::Popup::menu(&resp).show(|ui| {
                 w11ui::ctxmenu::begin(ui);
                 for (i, p) in self.profiles.iter().enumerate() {
-                    let keys = if i < 9 { format!("Ctrl+Shift+{}", i + 1) } else { String::new() };
-                    let label = if i == self.default_profile() { format!("{}  ({})", p.name, tr!("menu.default")) } else { p.name.clone() };
-                    if w11ui::ctxmenu::item(ui, Some(Icon::Terminal), &label, &keys, true).on_hover_text(&p.program).clicked() {
+                    let keys = if i < 9 {
+                        format!("Ctrl+Shift+{}", i + 1)
+                    } else {
+                        String::new()
+                    };
+                    let label = if i == self.default_profile() {
+                        format!("{}  ({})", p.name, tr!("menu.default"))
+                    } else {
+                        p.name.clone()
+                    };
+                    if w11ui::ctxmenu::item(ui, Some(Icon::Terminal), &label, &keys, true)
+                        .on_hover_text(&p.program)
+                        .clicked()
+                    {
                         menu_act = Some(Act::NewTab(Some(i)));
                         ui.close();
                     }
                 }
                 w11ui::ctxmenu::separator(ui);
-                if w11ui::ctxmenu::item(ui, Some(Icon::NewTab), &tr!("menu.new_window"), "Ctrl+Shift+N", true).clicked() {
+                if w11ui::ctxmenu::item(
+                    ui,
+                    Some(Icon::NewTab),
+                    &tr!("menu.new_window"),
+                    "Ctrl+Shift+N",
+                    true,
+                )
+                .clicked()
+                {
                     menu_act = Some(Act::NewWindow);
                     ui.close();
                 }
-                if w11ui::ctxmenu::item(ui, Some(Icon::More), &tr!("menu.settings"), "Ctrl+,", true).clicked() {
+                if w11ui::ctxmenu::item(ui, Some(Icon::More), &tr!("menu.settings"), "Ctrl+,", true)
+                    .clicked()
+                {
                     menu_act = Some(Act::Settings);
                     ui.close();
                 }
-                if w11ui::ctxmenu::item(ui, Some(Icon::Info), &tr!("menu.about"), "", true).clicked() {
+                if w11ui::ctxmenu::item(ui, Some(Icon::Info), &tr!("menu.about"), "", true)
+                    .clicked()
+                {
                     menu_act = Some(Act::About);
                     ui.close();
                 }
@@ -906,7 +1161,9 @@ impl App {
         let opacity = self.opacity();
         let area = ui.max_rect();
         self.area = area;
-        let Some(tab) = self.tabs.get(self.active) else { return };
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
         let m = self.metrics(&ctx);
         let scheme = self.scheme(&ctx).clone();
         let mut rects = vec![];
@@ -917,11 +1174,24 @@ impl App {
         let mut acts = vec![];
         let mut new_focus = None;
         for (id, r) in &rects {
-            let Some(p) = self.panes.get_mut(id) else { continue };
+            let Some(p) = self.panes.get_mut(id) else {
+                continue;
+            };
             p.s.set_scheme(&scheme);
             let is_focus = *id == focus;
             let search = if is_focus { self.search.as_mut() } else { None };
-            let out = view::show(ui, *r, &p.s, &mut p.view, is_focus && win_focused, &m, &scheme, search, self.settings.copy_on_select, opacity);
+            let out = view::show(
+                ui,
+                *r,
+                &p.s,
+                &mut p.view,
+                is_focus && win_focused,
+                &m,
+                &scheme,
+                search,
+                self.settings.copy_on_select,
+                opacity,
+            );
             if out.clicked && !is_focus {
                 new_focus = Some(*id);
             }
@@ -953,10 +1223,20 @@ impl App {
             }
             if let Some(code) = p.exit_note {
                 let txt = tr!("pane.exited", code = code);
-                let g = ui.painter().layout_no_wrap(txt, egui::FontId::proportional(13.0), scheme.fg);
-                let br = Rect::from_min_size(pos2(r.min.x + 12.0, r.max.y - g.size().y - 22.0), g.size() + vec2(20.0, 12.0));
+                let g =
+                    ui.painter()
+                        .layout_no_wrap(txt, egui::FontId::proportional(13.0), scheme.fg);
+                let br = Rect::from_min_size(
+                    pos2(r.min.x + 12.0, r.max.y - g.size().y - 22.0),
+                    g.size() + vec2(20.0, 12.0),
+                );
                 ui.painter().rect_filled(br, 6.0, ui.visuals().window_fill);
-                ui.painter().rect_stroke(br, 6.0, Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    br,
+                    6.0,
+                    Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+                    egui::StrokeKind::Inside,
+                );
                 ui.painter().galley(br.min + vec2(10.0, 6.0), g, scheme.fg);
             }
         }
@@ -967,16 +1247,33 @@ impl App {
         }
         let line = ui.visuals().widgets.noninteractive.bg_stroke.color;
         for (k, d) in divs.iter().enumerate() {
-            ui.painter().rect_filled(d.rect, 0.0, w11ui::style::title_fill(ui.visuals()));
-            let hit = d.rect.expand2(if d.side_by_side { vec2(3.0, 0.0) } else { vec2(0.0, 3.0) });
-            let resp = ui.interact(hit, egui::Id::unique(("wt-div", k, d.path.clone())), Sense::drag());
+            ui.painter()
+                .rect_filled(d.rect, 0.0, w11ui::style::title_fill(ui.visuals()));
+            let hit = d.rect.expand2(if d.side_by_side {
+                vec2(3.0, 0.0)
+            } else {
+                vec2(0.0, 3.0)
+            });
+            let resp = ui.interact(
+                hit,
+                egui::Id::unique(("wt-div", k, d.path.clone())),
+                Sense::drag(),
+            );
             if resp.hovered() || resp.dragged() {
-                ctx.set_cursor_icon(if d.side_by_side { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+                ctx.set_cursor_icon(if d.side_by_side {
+                    egui::CursorIcon::ResizeHorizontal
+                } else {
+                    egui::CursorIcon::ResizeVertical
+                });
                 ui.painter().rect_filled(d.rect, 0.0, line);
             }
             if resp.dragged() {
                 if let Some(p) = resp.interact_pointer_pos() {
-                    let r = if d.side_by_side { (p.x - d.area.min.x) / d.area.width() } else { (p.y - d.area.min.y) / d.area.height() };
+                    let r = if d.side_by_side {
+                        (p.x - d.area.min.x) / d.area.width()
+                    } else {
+                        (p.y - d.area.min.y) / d.area.height()
+                    };
                     if let Some(t) = self.tabs.get_mut(self.active) {
                         t.root.set_ratio(&d.path, r);
                     }
@@ -986,7 +1283,12 @@ impl App {
         if multi {
             if let Some((_, r)) = rects.iter().find(|(id, _)| *id == focus) {
                 let accent = ui.visuals().selection.stroke.color;
-                ui.painter().rect_stroke(*r, 0.0, Stroke::new(1.0, accent), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    *r,
+                    0.0,
+                    Stroke::new(1.0, accent),
+                    egui::StrokeKind::Inside,
+                );
             }
         }
         if let Some(n) = new_focus {
@@ -1001,7 +1303,9 @@ impl App {
     }
 
     fn search_box(&mut self, ui: &mut Ui, pane: Rect) {
-        let Some(se) = self.search.as_mut() else { return };
+        let Some(se) = self.search.as_mut() else {
+            return;
+        };
         let ctx = ui.ctx().clone();
         let mut close = false;
         let mut step: Option<bool> = None;
@@ -1010,47 +1314,69 @@ impl App {
             .fixed_pos(pos2(pane.max.x - w - 22.0, pane.min.y + 8.0))
             .order(egui::Order::Foreground)
             .show(&ctx, |ui| {
-                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
-                    ui.set_width(w);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        let before = se.query.clone();
-                        let out = egui::TextEdit::singleline(&mut se.query).id(search_id()).hint_text(tr!("find.hint")).desired_width(w - 120.0).show(ui);
-                        w11ui::textinput::field(ui, &out, &se.query);
-                        if std::mem::take(&mut se.focus_box) {
-                            out.response.request_focus();
-                        }
-                        if out.response.has_focus() || out.response.lost_focus() {
-                            let (enter, shift, esc) = ui.input(|i| (i.key_pressed(Key::Enter), i.modifiers.shift, i.key_pressed(Key::Escape)));
-                            if enter {
-                                step = Some(!shift);
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::symmetric(8, 6))
+                    .show(ui, |ui| {
+                        ui.set_width(w);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            let before = se.query.clone();
+                            let out = egui::TextEdit::singleline(&mut se.query)
+                                .id(search_id())
+                                .hint_text(tr!("find.hint"))
+                                .desired_width(w - 120.0)
+                                .show(ui);
+                            w11ui::textinput::field(ui, &out, &se.query);
+                            if std::mem::take(&mut se.focus_box) {
                                 out.response.request_focus();
                             }
-                            if esc {
+                            if out.response.has_focus() || out.response.lost_focus() {
+                                let (enter, shift, esc) = ui.input(|i| {
+                                    (
+                                        i.key_pressed(Key::Enter),
+                                        i.modifiers.shift,
+                                        i.key_pressed(Key::Escape),
+                                    )
+                                });
+                                if enter {
+                                    step = Some(!shift);
+                                    out.response.request_focus();
+                                }
+                                if esc {
+                                    close = true;
+                                }
+                            }
+                            if se.query != before {
+                                step = Some(true);
+                            }
+                            if ui
+                                .selectable_label(se.case, "Aa")
+                                .on_hover_text(tr!("find.case"))
+                                .clicked()
+                            {
+                                se.case = !se.case;
+                                step = Some(true);
+                            }
+                            if chevron(ui, true).on_hover_text(tr!("find.prev")).clicked() {
+                                step = Some(true);
+                            }
+                            if chevron(ui, false).on_hover_text(tr!("find.next")).clicked() {
+                                step = Some(false);
+                            }
+                            if w11ui::icons::button(ui, Icon::Close, &tr!("find.close"), false)
+                                .clicked()
+                            {
                                 close = true;
                             }
-                        }
-                        if se.query != before {
-                            step = Some(true);
-                        }
-                        if ui.selectable_label(se.case, "Aa").on_hover_text(tr!("find.case")).clicked() {
-                            se.case = !se.case;
-                            step = Some(true);
-                        }
-                        if chevron(ui, true).on_hover_text(tr!("find.prev")).clicked() {
-                            step = Some(true);
-                        }
-                        if chevron(ui, false).on_hover_text(tr!("find.next")).clicked() {
-                            step = Some(false);
-                        }
-                        if w11ui::icons::button(ui, Icon::Close, &tr!("find.close"), false).clicked() {
-                            close = true;
+                        });
+                        if se.not_found && !se.query.is_empty() {
+                            ui.label(
+                                egui::RichText::new(tr!("find.none"))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                            );
                         }
                     });
-                    if se.not_found && !se.query.is_empty() {
-                        ui.label(egui::RichText::new(tr!("find.none")).small().color(ui.visuals().weak_text_color()));
-                    }
-                });
             });
         if let Some(up) = step {
             if let Some(s) = self.focused_session() {
@@ -1070,21 +1396,37 @@ impl App {
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.about {
-            let open = w11ui::chrome::dialog_window(ctx, "about", &tr!("about.title"), [420.0, 300.0], |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(10.0);
-                    ui.add(egui::Image::new(egui::include_image!("../assets/wterminal.svg")).fit_to_exact_size(vec2(72.0, 72.0)));
-                    ui.add_space(6.0);
-                    ui.label(egui::RichText::new(tr!("app.name")).size(20.0).strong());
-                    ui.label(tr!("about.version", v = env!("CARGO_PKG_VERSION")));
-                    ui.add_space(6.0);
-                    ui.label(tr!("about.desc"));
-                    ui.add_space(6.0);
-                    ui.hyperlink_to("github.com/xhkzeroone/wterminal", env!("CARGO_PKG_REPOSITORY"));
-                    ui.add_space(4.0);
-                    ui.label(egui::RichText::new(tr!("about.license")).small().color(ui.visuals().weak_text_color()));
-                });
-            });
+            let open = w11ui::chrome::dialog_window(
+                ctx,
+                "about",
+                &tr!("about.title"),
+                [420.0, 300.0],
+                |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(10.0);
+                        ui.add(
+                            egui::Image::new(egui::include_image!("../assets/wterminal.svg"))
+                                .fit_to_exact_size(vec2(72.0, 72.0)),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(egui::RichText::new(tr!("app.name")).size(20.0).strong());
+                        ui.label(tr!("about.version", v = env!("CARGO_PKG_VERSION")));
+                        ui.add_space(6.0);
+                        ui.label(tr!("about.desc"));
+                        ui.add_space(6.0);
+                        ui.hyperlink_to(
+                            "github.com/xhkzeroone/wterminal",
+                            env!("CARGO_PKG_REPOSITORY"),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(tr!("about.license"))
+                                .small()
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                    });
+                },
+            );
             if !open {
                 self.about = false;
             }
@@ -1095,10 +1437,22 @@ impl App {
         if let Some(c) = self.confirm.clone() {
             let (title, msg) = match &c {
                 Confirm::Pane(id) => (tr!("confirm.pane_title"), self.busy_in(&[*id])),
-                Confirm::Tab(id) => (tr!("confirm.tab_title"), self.tabs.iter().find(|t| &t.id == id).and_then(|t| self.busy_in(&t.root.leaves()))),
-                Confirm::Window => (tr!("confirm.window_title"), self.busy_in(&self.panes.keys().copied().collect::<Vec<_>>())),
+                Confirm::Tab(id) => (
+                    tr!("confirm.tab_title"),
+                    self.tabs
+                        .iter()
+                        .find(|t| &t.id == id)
+                        .and_then(|t| self.busy_in(&t.root.leaves())),
+                ),
+                Confirm::Window => (
+                    tr!("confirm.window_title"),
+                    self.busy_in(&self.panes.keys().copied().collect::<Vec<_>>()),
+                ),
             };
-            let what = msg.filter(|s| !s.is_empty()).map_or_else(|| tr!("confirm.running"), |n| tr!("confirm.running_named", name = n));
+            let what = msg.filter(|s| !s.is_empty()).map_or_else(
+                || tr!("confirm.running"),
+                |n| tr!("confirm.running_named", name = n),
+            );
             let mut answer: Option<bool> = None;
             let mut dont = self.dont_ask;
             let open = w11ui::chrome::dialog_window(ctx, "confirm", &title, [440.0, 170.0], |ui| {
@@ -1113,7 +1467,10 @@ impl App {
                         if ui.button(tr!("confirm.cancel")).clicked() {
                             answer = Some(false);
                         }
-                        let b = egui::Button::new(egui::RichText::new(tr!("confirm.close")).color(Color32::WHITE)).fill(ui.visuals().selection.stroke.color);
+                        let b = egui::Button::new(
+                            egui::RichText::new(tr!("confirm.close")).color(Color32::WHITE),
+                        )
+                        .fill(ui.visuals().selection.stroke.color);
                         let r = ui.add(b);
                         if r.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                             answer = Some(true);
@@ -1155,85 +1512,166 @@ impl App {
     }
 
     fn settings_dialog(&mut self, ctx: &egui::Context) {
-        let fonts = self.mono_fonts.get_or_insert_with(settings::mono_families).clone();
+        let fonts = self
+            .mono_fonts
+            .get_or_insert_with(settings::mono_families)
+            .clone();
         let mut s = self.settings.clone();
         let profiles = self.profiles.clone();
-        let open = w11ui::chrome::dialog_window(ctx, "settings", &tr!("settings.title"), [560.0, 520.0], |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                egui::Grid::new("wt-settings").num_columns(2).spacing([24.0, 10.0]).show(ui, |ui| {
-                    ui.label(tr!("settings.language"));
-                    let cur = w11ui::i18n::LANGUAGES.iter().find(|(c, _)| *c == s.language).map_or_else(|| tr!("settings.system"), |(_, n)| n.to_string());
-                    egui::ComboBox::from_id_salt("lang").selected_text(cur).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut s.language, String::new(), tr!("settings.system"));
-                        for (c, n) in w11ui::i18n::LANGUAGES {
-                            ui.selectable_value(&mut s.language, c.to_string(), *n);
-                        }
-                    });
-                    ui.end_row();
+        let open = w11ui::chrome::dialog_window(
+            ctx,
+            "settings",
+            &tr!("settings.title"),
+            [560.0, 520.0],
+            |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    egui::Grid::new("wt-settings")
+                        .num_columns(2)
+                        .spacing([24.0, 10.0])
+                        .show(ui, |ui| {
+                            ui.label(tr!("settings.language"));
+                            let cur = w11ui::i18n::LANGUAGES
+                                .iter()
+                                .find(|(c, _)| *c == s.language)
+                                .map_or_else(|| tr!("settings.system"), |(_, n)| n.to_string());
+                            egui::ComboBox::from_id_salt("lang")
+                                .selected_text(cur)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut s.language,
+                                        String::new(),
+                                        tr!("settings.system"),
+                                    );
+                                    for (c, n) in w11ui::i18n::LANGUAGES {
+                                        ui.selectable_value(&mut s.language, c.to_string(), *n);
+                                    }
+                                });
+                            ui.end_row();
 
-                    ui.label(tr!("settings.default_profile"));
-                    let cur = if s.default_profile.is_empty() { format!("{} ($SHELL)", profiles[0].name) } else { s.default_profile.clone() };
-                    egui::ComboBox::from_id_salt("profile").selected_text(cur).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut s.default_profile, String::new(), format!("{} ($SHELL)", profiles[0].name));
-                        for p in &profiles[1..] {
-                            ui.selectable_value(&mut s.default_profile, p.name.clone(), &p.name);
-                        }
-                    });
-                    ui.end_row();
+                            ui.label(tr!("settings.default_profile"));
+                            let cur = if s.default_profile.is_empty() {
+                                format!("{} ($SHELL)", profiles[0].name)
+                            } else {
+                                s.default_profile.clone()
+                            };
+                            egui::ComboBox::from_id_salt("profile")
+                                .selected_text(cur)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut s.default_profile,
+                                        String::new(),
+                                        format!("{} ($SHELL)", profiles[0].name),
+                                    );
+                                    for p in &profiles[1..] {
+                                        ui.selectable_value(
+                                            &mut s.default_profile,
+                                            p.name.clone(),
+                                            &p.name,
+                                        );
+                                    }
+                                });
+                            ui.end_row();
 
-                    ui.label(tr!("settings.font"));
-                    let cur = if s.font_family.is_empty() { tr!("settings.system_mono") } else { s.font_family.clone() };
-                    egui::ComboBox::from_id_salt("font").selected_text(cur).height(320.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut s.font_family, String::new(), tr!("settings.system_mono"));
-                        for f in &fonts {
-                            ui.selectable_value(&mut s.font_family, f.clone(), f);
-                        }
-                    });
-                    ui.end_row();
+                            ui.label(tr!("settings.font"));
+                            let cur = if s.font_family.is_empty() {
+                                tr!("settings.system_mono")
+                            } else {
+                                s.font_family.clone()
+                            };
+                            egui::ComboBox::from_id_salt("font")
+                                .selected_text(cur)
+                                .height(320.0)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut s.font_family,
+                                        String::new(),
+                                        tr!("settings.system_mono"),
+                                    );
+                                    for f in &fonts {
+                                        ui.selectable_value(&mut s.font_family, f.clone(), f);
+                                    }
+                                });
+                            ui.end_row();
 
-                    ui.label(tr!("settings.font_size"));
-                    ui.add(egui::DragValue::new(&mut s.font_size).range(6.0..=48.0).speed(0.25).suffix(" px"));
-                    ui.end_row();
+                            ui.label(tr!("settings.font_size"));
+                            ui.add(
+                                egui::DragValue::new(&mut s.font_size)
+                                    .range(6.0..=48.0)
+                                    .speed(0.25)
+                                    .suffix(" px"),
+                            );
+                            ui.end_row();
 
-                    ui.label(tr!("settings.scheme"));
-                    ui.horizontal(|ui| {
-                        use crate::colors::SchemeChoice::*;
-                        ui.radio_value(&mut s.scheme, Auto, tr!("settings.scheme_auto"));
-                        ui.radio_value(&mut s.scheme, Dark, tr!("settings.scheme_dark"));
-                        ui.radio_value(&mut s.scheme, Light, tr!("settings.scheme_light"));
-                        ui.radio_value(&mut s.scheme, Aubergine, tr!("settings.scheme_aubergine"));
-                    });
-                    ui.end_row();
+                            ui.label(tr!("settings.scheme"));
+                            ui.horizontal(|ui| {
+                                use crate::colors::SchemeChoice::*;
+                                ui.radio_value(&mut s.scheme, Auto, tr!("settings.scheme_auto"));
+                                ui.radio_value(&mut s.scheme, Dark, tr!("settings.scheme_dark"));
+                                ui.radio_value(&mut s.scheme, Light, tr!("settings.scheme_light"));
+                                ui.radio_value(
+                                    &mut s.scheme,
+                                    Aubergine,
+                                    tr!("settings.scheme_aubergine"),
+                                );
+                            });
+                            ui.end_row();
 
-                    ui.label(tr!("settings.cursor"));
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.cursor, Cursor::Bar, tr!("settings.cursor_bar"));
-                        ui.radio_value(&mut s.cursor, Cursor::Block, tr!("settings.cursor_block"));
-                        ui.radio_value(&mut s.cursor, Cursor::Underline, tr!("settings.cursor_underline"));
-                    });
-                    ui.end_row();
+                            ui.label(tr!("settings.cursor"));
+                            ui.horizontal(|ui| {
+                                ui.radio_value(
+                                    &mut s.cursor,
+                                    Cursor::Bar,
+                                    tr!("settings.cursor_bar"),
+                                );
+                                ui.radio_value(
+                                    &mut s.cursor,
+                                    Cursor::Block,
+                                    tr!("settings.cursor_block"),
+                                );
+                                ui.radio_value(
+                                    &mut s.cursor,
+                                    Cursor::Underline,
+                                    tr!("settings.cursor_underline"),
+                                );
+                            });
+                            ui.end_row();
 
-                    ui.label("");
-                    ui.checkbox(&mut s.cursor_blink, tr!("settings.cursor_blink"));
-                    ui.end_row();
+                            ui.label("");
+                            ui.checkbox(&mut s.cursor_blink, tr!("settings.cursor_blink"));
+                            ui.end_row();
 
-                    ui.label(tr!("settings.opacity"));
-                    ui.add(egui::Slider::new(&mut s.opacity, 10..=100).suffix(" %"));
-                    ui.end_row();
+                            ui.label(tr!("settings.opacity"));
+                            ui.add(egui::Slider::new(&mut s.opacity, 10..=100).suffix(" %"));
+                            ui.end_row();
 
-                    ui.label(tr!("settings.scrollback"));
-                    ui.add(egui::DragValue::new(&mut s.scrollback).range(0..=1_000_000).speed(100.0));
-                    ui.end_row();
+                            ui.label(tr!("settings.scrollback"));
+                            ui.add(
+                                egui::DragValue::new(&mut s.scrollback)
+                                    .range(0..=1_000_000)
+                                    .speed(100.0),
+                            );
+                            ui.end_row();
+                        });
+                    ui.separator();
+                    ui.checkbox(&mut s.copy_on_select, tr!("settings.copy_on_select"));
+                    ui.checkbox(&mut s.inherit_cwd, tr!("settings.inherit_cwd"));
+                    ui.checkbox(&mut s.confirm_close, tr!("settings.confirm_close"));
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(tr!(
+                            "settings.file",
+                            path = w11ui::xdg::config_home()
+                                .join("wterminal/settings.json")
+                                .display()
+                                .to_string()
+                        ))
+                        .small()
+                        .color(ui.visuals().weak_text_color()),
+                    );
                 });
-                ui.separator();
-                ui.checkbox(&mut s.copy_on_select, tr!("settings.copy_on_select"));
-                ui.checkbox(&mut s.inherit_cwd, tr!("settings.inherit_cwd"));
-                ui.checkbox(&mut s.confirm_close, tr!("settings.confirm_close"));
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(tr!("settings.file", path = w11ui::xdg::config_home().join("wterminal/settings.json").display().to_string())).small().color(ui.visuals().weak_text_color()));
-            });
-        });
+            },
+        );
         if s != self.settings {
             self.apply_settings(ctx, s);
             self.save_settings();
@@ -1254,7 +1692,10 @@ impl App {
         if old.scheme != self.settings.scheme {
             self.apply_scheme_to_style(ctx);
         }
-        if old.scrollback != self.settings.scrollback || old.cursor != self.settings.cursor || old.cursor_blink != self.settings.cursor_blink {
+        if old.scrollback != self.settings.scrollback
+            || old.cursor != self.settings.cursor
+            || old.cursor_blink != self.settings.cursor_blink
+        {
             let o = self.settings.session_options();
             for p in self.panes.values() {
                 p.s.set_options(&o);
@@ -1324,7 +1765,12 @@ impl App {
         if now != self.focused_pane {
             for (id, seq) in [(self.focused_pane, b"\x1b[O"), (now, b"\x1b[I")] {
                 if let Some(p) = id.and_then(|id| self.panes.get(&id)) {
-                    if p.s.term.lock().mode().contains(alacritty_terminal::term::TermMode::FOCUS_IN_OUT) {
+                    if p.s
+                        .term
+                        .lock()
+                        .mode()
+                        .contains(alacritty_terminal::term::TermMode::FOCUS_IN_OUT)
+                    {
                         p.s.write(seq.to_vec());
                     }
                 }
@@ -1348,73 +1794,204 @@ impl App {
             }
             m
         };
-        let has_sel = self.focused_session().is_some_and(|s| s.term.lock().selection.as_ref().is_some_and(|x| !x.is_empty()));
-        let multi = self.tabs.get(self.active).is_some_and(|t| t.root.leaves().len() > 1);
+        let has_sel = self.focused_session().is_some_and(|s| {
+            s.term
+                .lock()
+                .selection
+                .as_ref()
+                .is_some_and(|x| !x.is_empty())
+        });
+        let multi = self
+            .tabs
+            .get(self.active)
+            .is_some_and(|t| t.root.leaves().len() > 1);
         let digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
         let profiles: Vec<MenuItem<Act>> = self
             .profiles
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let keys: Vec<&str> = if i < 9 { vec!["Control", "Shift", digits[i]] } else { vec![] };
-                it(p.name.clone(), Act::NewTab(Some(i)), &keys, "utilities-terminal")
+                let keys: Vec<&str> = if i < 9 {
+                    vec!["Control", "Shift", digits[i]]
+                } else {
+                    vec![]
+                };
+                it(
+                    p.name.clone(),
+                    Act::NewTab(Some(i)),
+                    &keys,
+                    "utilities-terminal",
+                )
             })
             .collect();
         vec![
             MenuItem::submenu(
                 tr!("gmenu.file"),
                 vec![
-                    it(tr!("gmenu.new_tab"), Act::NewTab(None), &["Control", "Shift", "t"], "tab-new"),
+                    it(
+                        tr!("gmenu.new_tab"),
+                        Act::NewTab(None),
+                        &["Control", "Shift", "t"],
+                        "tab-new",
+                    ),
                     MenuItem::submenu(tr!("gmenu.new_tab_profile"), profiles),
-                    it(tr!("menu.new_window"), Act::NewWindow, &["Control", "Shift", "n"], "window-new"),
-                    it(tr!("gmenu.duplicate_tab"), Act::DuplicateTab, &["Control", "Shift", "d"], "tab-duplicate"),
+                    it(
+                        tr!("menu.new_window"),
+                        Act::NewWindow,
+                        &["Control", "Shift", "n"],
+                        "window-new",
+                    ),
+                    it(
+                        tr!("gmenu.duplicate_tab"),
+                        Act::DuplicateTab,
+                        &["Control", "Shift", "d"],
+                        "tab-duplicate",
+                    ),
                     MenuItem::separator(),
-                    it(tr!("menu.split_right"), Act::Split(Some(true)), &["Alt", "Shift", "plus"], "view-split-left-right"),
-                    it(tr!("menu.split_down"), Act::Split(Some(false)), &["Alt", "Shift", "minus"], "view-split-top-bottom"),
+                    it(
+                        tr!("menu.split_right"),
+                        Act::Split(Some(true)),
+                        &["Alt", "Shift", "plus"],
+                        "view-split-left-right",
+                    ),
+                    it(
+                        tr!("menu.split_down"),
+                        Act::Split(Some(false)),
+                        &["Alt", "Shift", "minus"],
+                        "view-split-top-bottom",
+                    ),
                     MenuItem::separator(),
-                    it(tr!("menu.close_pane"), Act::ClosePane, if multi { &["Control", "Shift", "w"] } else { &[] }, "view-close").enabled(multi),
-                    it(tr!("gmenu.close_tab"), Act::CloseTabActive, if multi { &[] } else { &["Control", "Shift", "w"] }, "tab-close"),
-                    it(tr!("gmenu.close_window"), Act::CloseWindow, &["Alt", "F4"], "window-close"),
+                    it(
+                        tr!("menu.close_pane"),
+                        Act::ClosePane,
+                        if multi {
+                            &["Control", "Shift", "w"]
+                        } else {
+                            &[]
+                        },
+                        "view-close",
+                    )
+                    .enabled(multi),
+                    it(
+                        tr!("gmenu.close_tab"),
+                        Act::CloseTabActive,
+                        if multi {
+                            &[]
+                        } else {
+                            &["Control", "Shift", "w"]
+                        },
+                        "tab-close",
+                    ),
+                    it(
+                        tr!("gmenu.close_window"),
+                        Act::CloseWindow,
+                        &["Alt", "F4"],
+                        "window-close",
+                    ),
                 ],
             ),
             MenuItem::submenu(
                 tr!("gmenu.edit"),
                 vec![
-                    it(tr!("menu.copy"), Act::Copy, &["Control", "Shift", "c"], "edit-copy").enabled(has_sel),
-                    it(tr!("menu.paste"), Act::Paste, &["Control", "Shift", "v"], "edit-paste"),
-                    it(tr!("menu.select_all"), Act::SelectAll, &["Control", "Shift", "a"], "edit-select-all"),
+                    it(
+                        tr!("menu.copy"),
+                        Act::Copy,
+                        &["Control", "Shift", "c"],
+                        "edit-copy",
+                    )
+                    .enabled(has_sel),
+                    it(
+                        tr!("menu.paste"),
+                        Act::Paste,
+                        &["Control", "Shift", "v"],
+                        "edit-paste",
+                    ),
+                    it(
+                        tr!("menu.select_all"),
+                        Act::SelectAll,
+                        &["Control", "Shift", "a"],
+                        "edit-select-all",
+                    ),
                     MenuItem::separator(),
-                    it(tr!("menu.find"), Act::Find, &["Control", "Shift", "f"], "edit-find"),
+                    it(
+                        tr!("menu.find"),
+                        Act::Find,
+                        &["Control", "Shift", "f"],
+                        "edit-find",
+                    ),
                     it(tr!("menu.clear"), Act::Clear, &[], "edit-clear-history"),
                     MenuItem::separator(),
-                    it(tr!("menu.settings"), Act::Settings, &["Control", "comma"], "configure"),
+                    it(
+                        tr!("menu.settings"),
+                        Act::Settings,
+                        &["Control", "comma"],
+                        "configure",
+                    ),
                 ],
             ),
             MenuItem::submenu(
                 tr!("gmenu.view"),
                 vec![
-                    it(tr!("gmenu.zoom_in"), Act::Zoom(1), &["Control", "equal"], "zoom-in"),
-                    it(tr!("gmenu.zoom_out"), Act::Zoom(-1), &["Control", "minus"], "zoom-out"),
-                    it(tr!("gmenu.zoom_reset"), Act::ZoomReset, &["Control", "0"], "zoom-original"),
+                    it(
+                        tr!("gmenu.zoom_in"),
+                        Act::Zoom(1),
+                        &["Control", "equal"],
+                        "zoom-in",
+                    ),
+                    it(
+                        tr!("gmenu.zoom_out"),
+                        Act::Zoom(-1),
+                        &["Control", "minus"],
+                        "zoom-out",
+                    ),
+                    it(
+                        tr!("gmenu.zoom_reset"),
+                        Act::ZoomReset,
+                        &["Control", "0"],
+                        "zoom-original",
+                    ),
                     MenuItem::separator(),
-                    it(tr!("gmenu.next_tab"), Act::NextTab(1), &["Control", "Tab"], "go-next"),
-                    it(tr!("gmenu.prev_tab"), Act::NextTab(-1), &["Control", "Shift", "Tab"], "go-previous"),
+                    it(
+                        tr!("gmenu.next_tab"),
+                        Act::NextTab(1),
+                        &["Control", "Tab"],
+                        "go-next",
+                    ),
+                    it(
+                        tr!("gmenu.prev_tab"),
+                        Act::NextTab(-1),
+                        &["Control", "Shift", "Tab"],
+                        "go-previous",
+                    ),
                     MenuItem::separator(),
-                    it(tr!("gmenu.fullscreen"), Act::Fullscreen, &["F11"], "view-fullscreen"),
+                    it(
+                        tr!("gmenu.fullscreen"),
+                        Act::Fullscreen,
+                        &["F11"],
+                        "view-fullscreen",
+                    ),
                 ],
             ),
-            MenuItem::submenu(tr!("gmenu.help"), vec![it(tr!("about.title"), Act::About, &[], "help-about")]),
+            MenuItem::submenu(
+                tr!("gmenu.help"),
+                vec![it(tr!("about.title"), Act::About, &[], "help-about")],
+            ),
         ]
     }
 }
 
 fn make_offer(panes: &HashMap<u64, Pane>, tab: &Tab) -> std::io::Result<Offer> {
     let leaves = tab.root.leaves();
-    let sessions: Vec<Arc<Session>> = leaves.iter().filter_map(|id| panes.get(id).map(|p| p.s.clone())).collect();
+    let sessions: Vec<Arc<Session>> = leaves
+        .iter()
+        .filter_map(|id| panes.get(id).map(|p| p.s.clone()))
+        .collect();
     if sessions.len() != leaves.len() {
         return Err(std::io::Error::other("pane missing"));
     }
-    let layout = tab.root.renumber(&|id| leaves.iter().position(|x| *x == id).unwrap_or(0) as u64);
+    let layout = tab
+        .root
+        .renumber(&|id| leaves.iter().position(|x| *x == id).unwrap_or(0) as u64);
     let focus = leaves.iter().position(|x| *x == tab.focus).unwrap_or(0);
     handoff::offer(layout, focus, sessions)
 }
@@ -1422,17 +1999,27 @@ fn make_offer(panes: &HashMap<u64, Pane>, tab: &Tab) -> std::io::Result<Offer> {
 fn chevron(ui: &mut Ui, up: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+        ui.painter()
+            .rect_filled(r, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
     let c = r.center();
     let col = ui.visuals().text_color();
     let d = if up { -1.0 } else { 1.0 };
-    ui.painter().line(vec![pos2(c.x - 5.0, c.y - 2.5 * d), pos2(c.x, c.y + 2.5 * d), pos2(c.x + 5.0, c.y - 2.5 * d)], Stroke::new(1.3, col));
+    ui.painter().line(
+        vec![
+            pos2(c.x - 5.0, c.y - 2.5 * d),
+            pos2(c.x, c.y + 2.5 * d),
+            pos2(c.x + 5.0, c.y - 2.5 * d),
+        ],
+        Stroke::new(1.3, col),
+    );
     resp
 }
 
 fn shell_quote(s: &str) -> String {
-    if s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%".contains(c)) {
+    if s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%".contains(c))
+    {
         s.to_owned()
     } else {
         format!("'{}'", s.replace('\'', "'\\''"))
@@ -1441,14 +2028,21 @@ fn shell_quote(s: &str) -> String {
 
 fn open_link(u: &str) {
     use std::os::unix::process::CommandExt;
-    let _ = std::process::Command::new("xdg-open").arg(u).process_group(0).spawn();
+    let _ = std::process::Command::new("xdg-open")
+        .arg(u)
+        .process_group(0)
+        .spawn();
 }
 
 /// Start another wterminal window (process).
 fn spawn_window(args: &[&str]) -> bool {
     use std::os::unix::process::CommandExt;
     match std::env::current_exe() {
-        Ok(exe) => std::process::Command::new(exe).args(args).process_group(0).spawn().is_ok(),
+        Ok(exe) => std::process::Command::new(exe)
+            .args(args)
+            .process_group(0)
+            .spawn()
+            .is_ok(),
         Err(_) => false,
     }
 }
@@ -1480,7 +2074,17 @@ impl eframe::App for App {
                     }
                     _ => continue,
                 };
-                *e = Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: Modifiers { ctrl: true, command: true, ..Default::default() } };
+                *e = Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers {
+                        ctrl: true,
+                        command: true,
+                        ..Default::default()
+                    },
+                };
             }
         }
     }
@@ -1514,7 +2118,12 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 self.waiting_handoff = Some(Instant::now());
-            } else if !self.closing && self.settings.confirm_close && self.busy_in(&self.panes.keys().copied().collect::<Vec<_>>()).is_some() {
+            } else if !self.closing
+                && self.settings.confirm_close
+                && self
+                    .busy_in(&self.panes.keys().copied().collect::<Vec<_>>())
+                    .is_some()
+            {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.confirm = Some(Confirm::Window);
                 self.dont_ask = false;
@@ -1553,7 +2162,9 @@ impl eframe::App for App {
             self.menu_bar(ui, &items);
         }
         let bg = self.scheme(&ctx).bg.gamma_multiply(self.opacity());
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ui, |ui| self.terminal_area(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(bg))
+            .show(ui, |ui| self.terminal_area(ui));
 
         // keyboard goes to the focused pane unless the search box has it
         self.text_focus = ctx.memory(|m| m.focused()) == Some(search_id());
@@ -1568,11 +2179,24 @@ impl eframe::App for App {
 
         // input method: at the cursor of the focused pane (or the search box)
         let ime_rect = self.focused().and_then(|p| p.view.cursor_rect);
-        let mut around = if self.text_focus { None } else { self.focused().and_then(|p| view::surrounding(&p.s.term.lock())) };
+        // sudo, ssh, passwd… reading a password: the input method is told so
+        let purpose = if self.focused().is_some_and(|p| p.s.password_input()) {
+            egui::IMEPurpose::Password
+        } else {
+            egui::IMEPurpose::Terminal
+        };
+        let mut around = if self.text_focus {
+            None
+        } else {
+            self.focused()
+                .and_then(|p| view::surrounding(&p.s.term.lock()))
+        };
         if let Some((since, held)) = &mut self.ime_hold {
             let now = around.as_ref().map(|a| a.text.clone());
             let held = held.get_or_insert_with(|| now.clone().unwrap_or_default());
-            if since.elapsed() < Duration::from_millis(150) && now.as_deref().unwrap_or("") == held.as_str() {
+            if since.elapsed() < Duration::from_millis(150)
+                && now.as_deref().unwrap_or("") == held.as_str()
+            {
                 around = None;
                 ctx.request_repaint_after(Duration::from_millis(10));
             } else {
@@ -1585,14 +2209,28 @@ impl eframe::App for App {
             } else {
                 if let Some(r) = ime_rect {
                     if self.win_focused && self.confirm.is_none() {
-                        ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Terminal, rect: self.area, cursor_rect: r, should_interrupt_composition: false }));
+                        ctx.output_mut(|o| {
+                            o.ime = Some(egui::output::IMEOutput {
+                                purpose,
+                                rect: self.area,
+                                cursor_rect: r,
+                                should_interrupt_composition: false,
+                            })
+                        });
                     }
                 }
                 t.update(&ctx, around, false);
             }
         } else if !self.text_focus {
             if let Some(r) = ime_rect {
-                ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Terminal, rect: self.area, cursor_rect: r, should_interrupt_composition: false }));
+                ctx.output_mut(|o| {
+                    o.ime = Some(egui::output::IMEOutput {
+                        purpose,
+                        rect: self.area,
+                        cursor_rect: r,
+                        should_interrupt_composition: false,
+                    })
+                });
             }
         }
 
@@ -1605,9 +2243,17 @@ impl eframe::App for App {
         w11ui::chrome::window_frame(ui);
         let title = self
             .focused()
-            .map(|p| p.s.title().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| p.s.profile.clone()))
+            .map(|p| {
+                p.s.title()
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| p.s.profile.clone())
+            })
             .unwrap_or_default();
-        let title = if title.is_empty() { tr!("app.name") } else { tr!("app.title", name = title) };
+        let title = if title.is_empty() {
+            tr!("app.name")
+        } else {
+            tr!("app.title", name = title)
+        };
         if title != self.last_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.last_title = title;
@@ -1624,11 +2270,24 @@ fn menu_entries(ui: &mut Ui, items: &[MenuItem<Act>], out: &mut Vec<Act>) {
         if m.separator {
             ctxmenu::separator(ui);
         } else if !m.children.is_empty() {
-            ctxmenu::submenu(ui, None, &m.label.replace('_', ""), |ui| menu_entries(ui, &m.children, out));
+            ctxmenu::submenu(ui, None, &m.label.replace('_', ""), |ui| {
+                menu_entries(ui, &m.children, out)
+            });
         } else if let Some(a) = &m.action {
-            let check = matches!(m.toggle, Some(w11ui::dbusmenu::Toggle::Check(true) | w11ui::dbusmenu::Toggle::Radio(true)));
+            let check = matches!(
+                m.toggle,
+                Some(w11ui::dbusmenu::Toggle::Check(true) | w11ui::dbusmenu::Toggle::Radio(true))
+            );
             let keys = m.shortcut.as_deref().map(keys_text).unwrap_or_default();
-            if ctxmenu::item(ui, check.then_some(Icon::Check), &m.label.replace('_', ""), &keys, m.enabled).clicked() {
+            if ctxmenu::item(
+                ui,
+                check.then_some(Icon::Check),
+                &m.label.replace('_', ""),
+                &keys,
+                m.enabled,
+            )
+            .clicked()
+            {
                 out.push(a.clone());
                 ui.close();
             }

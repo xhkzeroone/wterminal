@@ -20,7 +20,10 @@ pub struct Faces {
 }
 
 fn fc_match(pattern: &str) -> Option<(PathBuf, u32, String)> {
-    let o = std::process::Command::new("fc-match").args(["-f", "%{file}\n%{index}\n%{family[0]}", pattern]).output().ok()?;
+    let o = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}\n%{index}\n%{family[0]}", pattern])
+        .output()
+        .ok()?;
     let s = String::from_utf8_lossy(&o.stdout).into_owned();
     let mut it = s.lines();
     let file = PathBuf::from(it.next()?);
@@ -45,11 +48,16 @@ fn nerd_symbols() -> Option<(PathBuf, u32)> {
             }
         }
     }
-    let o = std::process::Command::new("fc-list").args([":spacing=mono", "family", "file"]).output().ok()?;
+    let o = std::process::Command::new("fc-list")
+        .args([":spacing=mono", "family", "file"])
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
     let mut best: Option<PathBuf> = None;
     for l in text.lines() {
-        let Some((file, fam)) = l.split_once(": ") else { continue };
+        let Some((file, fam)) = l.split_once(": ") else {
+            continue;
+        };
         if fam.contains("Nerd Font Mono") && !file.contains("Bold") && !file.contains("Italic") {
             best = Some(PathBuf::from(file));
             if file.contains("Regular") {
@@ -63,7 +71,11 @@ fn nerd_symbols() -> Option<(PathBuf, u32)> {
 /// Build the font definitions with our families added to `base` (the current definitions).
 pub fn build(base: &egui::FontDefinitions, family: &str) -> (egui::FontDefinitions, Faces) {
     let mut defs = base.clone();
-    let fam = if family.trim().is_empty() { "monospace".to_owned() } else { family.trim().to_owned() };
+    let fam = if family.trim().is_empty() {
+        "monospace".to_owned()
+    } else {
+        family.trim().to_owned()
+    };
     let regular = fc_match(&fam);
     let mut faces = Faces::default();
     let add = |defs: &mut egui::FontDefinitions, key: &str, pattern: &str| -> Option<PathBuf> {
@@ -79,7 +91,8 @@ pub fn build(base: &egui::FontDefinitions, family: &str) -> (egui::FontDefinitio
     let bi_file = add(&mut defs, "wt-bold-italic", &format!("{fam}:bold:italic"));
     faces.bold = bold_file.is_some() && bold_file != reg_file;
     faces.italic = italic_file.is_some() && italic_file != reg_file;
-    faces.bold_italic = bi_file.is_some() && bi_file != reg_file && bi_file != bold_file && bi_file != italic_file;
+    faces.bold_italic =
+        bi_file.is_some() && bi_file != reg_file && bi_file != bold_file && bi_file != italic_file;
     let nerd = nerd_symbols().and_then(|(f, i)| data(&f, i));
     if let Some(n) = nerd {
         defs.font_data.insert("wt-nerd".into(), Arc::new(n));
@@ -89,18 +102,33 @@ pub fn build(base: &egui::FontDefinitions, family: &str) -> (egui::FontDefinitio
     if defs.font_data.contains_key("wt-nerd") {
         tail.push("wt-nerd".into());
     }
-    for f in defs.families.get(&FontFamily::Monospace).cloned().unwrap_or_default() {
+    for f in defs
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default()
+    {
         if !tail.contains(&f) {
             tail.push(f);
         }
     }
-    for f in defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default() {
+    for f in defs
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default()
+    {
         if !tail.contains(&f) {
             tail.push(f);
         }
     }
     let have_reg = regular.is_some() && defs.font_data.contains_key("wt-regular");
-    for (name, key, real) in [(REGULAR, "wt-regular", true), (BOLD, "wt-bold", faces.bold), (ITALIC, "wt-italic", faces.italic), (BOLD_ITALIC, "wt-bold-italic", faces.bold_italic)] {
+    for (name, key, real) in [
+        (REGULAR, "wt-regular", true),
+        (BOLD, "wt-bold", faces.bold),
+        (ITALIC, "wt-italic", faces.italic),
+        (BOLD_ITALIC, "wt-bold-italic", faces.bold_italic),
+    ] {
         let mut chain = vec![];
         if real && defs.font_data.contains_key(key) {
             chain.push(key.to_owned());
@@ -115,7 +143,11 @@ pub fn build(base: &egui::FontDefinitions, family: &str) -> (egui::FontDefinitio
 }
 
 pub fn ready(ctx: &egui::Context) -> bool {
-    ctx.fonts(|f| f.definitions().families.contains_key(&FontFamily::Name(REGULAR.into())))
+    ctx.fonts(|f| {
+        f.definitions()
+            .families
+            .contains_key(&FontFamily::Name(REGULAR.into()))
+    })
 }
 
 pub fn font(size: f32, bold: bool, italic: bool, faces: Faces, ready: bool) -> (FontId, bool) {

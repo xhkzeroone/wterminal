@@ -70,12 +70,17 @@ impl Default for Settings {
 }
 
 fn path() -> PathBuf {
-    w11ui::xdg::config_home().join("wterminal").join("settings.json")
+    w11ui::xdg::config_home()
+        .join("wterminal")
+        .join("settings.json")
 }
 
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self) {
@@ -95,21 +100,36 @@ impl Settings {
     }
 
     pub fn session_options(&self) -> crate::session::Options {
-        crate::session::Options { scrollback: self.scrollback.min(1_000_000), cursor: self.cursor.shape(), blink: self.cursor_blink }
+        crate::session::Options {
+            scrollback: self.scrollback.min(1_000_000),
+            cursor: self.cursor.shape(),
+            blink: self.cursor_blink,
+        }
     }
 }
 
 pub fn init_language(s: &Settings) {
     let codes: Vec<&str> = w11ui::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
-    let lang = if codes.contains(&s.language.as_str()) { s.language.clone() } else { w11ui::i18n::detect(&codes) };
+    let lang = if codes.contains(&s.language.as_str()) {
+        s.language.clone()
+    } else {
+        w11ui::i18n::detect(&codes)
+    };
     w11ui::i18n::set(&lang);
 }
 
 /// Monospace font families known to fontconfig, sorted, without duplicates.
 pub fn mono_families() -> Vec<String> {
-    let out = std::process::Command::new("fc-list").args([":spacing=mono", "family"]).output();
+    let out = std::process::Command::new("fc-list")
+        .args([":spacing=mono", "family"])
+        .output();
     let mut v: Vec<String> = match out {
-        Ok(o) => String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split(',').next()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        Ok(o) => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .filter_map(|l| l.split(',').next())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
         Err(_) => vec![],
     };
     v.sort_by_key(|s| s.to_lowercase());

@@ -1,6 +1,6 @@
 //! Split panes: a binary tree of terminals, like Windows Terminal's panes.
 
-use egui::{pos2, Rect};
+use egui::{Rect, pos2};
 use serde::{Deserialize, Serialize};
 
 /// Gap between two panes (the divider), in points.
@@ -11,7 +11,12 @@ pub enum Node {
     /// A pane: id of its terminal session.
     Leaf(u64),
     /// `side_by_side`: a | b (vertical divider); otherwise a above b.
-    Split { side_by_side: bool, ratio: f32, a: Box<Node>, b: Box<Node> },
+    Split {
+        side_by_side: bool,
+        ratio: f32,
+        a: Box<Node>,
+        b: Box<Node>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,17 +63,26 @@ impl Node {
     pub fn split(&mut self, id: u64, new: u64, side_by_side: bool) -> bool {
         match self {
             Node::Leaf(x) if *x == id => {
-                *self = Node::Split { side_by_side, ratio: 0.5, a: Box::new(Node::Leaf(id)), b: Box::new(Node::Leaf(new)) };
+                *self = Node::Split {
+                    side_by_side,
+                    ratio: 0.5,
+                    a: Box::new(Node::Leaf(id)),
+                    b: Box::new(Node::Leaf(new)),
+                };
                 true
             }
             Node::Leaf(_) => false,
-            Node::Split { a, b, .. } => a.split(id, new, side_by_side) || b.split(id, new, side_by_side),
+            Node::Split { a, b, .. } => {
+                a.split(id, new, side_by_side) || b.split(id, new, side_by_side)
+            }
         }
     }
 
     /// Remove pane `id`; its sibling takes the place of the split. False if `id` is the root.
     pub fn remove(&mut self, id: u64) -> bool {
-        let Node::Split { a, b, .. } = self else { return false };
+        let Node::Split { a, b, .. } = self else {
+            return false;
+        };
         if **a == Node::Leaf(id) {
             *self = (**b).clone();
             return true;
@@ -84,7 +98,12 @@ impl Node {
     pub fn rects(&self, area: Rect, out: &mut Vec<(u64, Rect)>) {
         match self {
             Node::Leaf(id) => out.push((*id, area)),
-            Node::Split { side_by_side, ratio, a, b } => {
+            Node::Split {
+                side_by_side,
+                ratio,
+                a,
+                b,
+            } => {
                 let (ra, rb) = halves(area, *side_by_side, *ratio);
                 a.rects(ra, out);
                 b.rects(rb, out);
@@ -93,10 +112,25 @@ impl Node {
     }
 
     pub fn dividers(&self, area: Rect, path: &mut Vec<bool>, out: &mut Vec<Divider>) {
-        if let Node::Split { side_by_side, ratio, a, b } = self {
+        if let Node::Split {
+            side_by_side,
+            ratio,
+            a,
+            b,
+        } = self
+        {
             let (ra, rb) = halves(area, *side_by_side, *ratio);
-            let rect = if *side_by_side { Rect::from_min_max(pos2(ra.max.x, area.min.y), pos2(rb.min.x, area.max.y)) } else { Rect::from_min_max(pos2(area.min.x, ra.max.y), pos2(area.max.x, rb.min.y)) };
-            out.push(Divider { path: path.clone(), rect, area, side_by_side: *side_by_side });
+            let rect = if *side_by_side {
+                Rect::from_min_max(pos2(ra.max.x, area.min.y), pos2(rb.min.x, area.max.y))
+            } else {
+                Rect::from_min_max(pos2(area.min.x, ra.max.y), pos2(area.max.x, rb.min.y))
+            };
+            out.push(Divider {
+                path: path.clone(),
+                rect,
+                area,
+                side_by_side: *side_by_side,
+            });
             path.push(false);
             a.dividers(ra, path, out);
             path.pop();
@@ -127,21 +161,37 @@ impl Node {
     pub fn resize_toward(&mut self, id: u64, dir: Dir, step: f32) -> bool {
         match self {
             Node::Leaf(_) => false,
-            Node::Split { side_by_side, ratio, a, b } => {
+            Node::Split {
+                side_by_side,
+                ratio,
+                a,
+                b,
+            } => {
                 let in_a = a.contains(id);
                 let in_b = b.contains(id);
                 if !in_a && !in_b {
                     return false;
                 }
-                let inner = if in_a { a.resize_toward(id, dir, step) } else { b.resize_toward(id, dir, step) };
+                let inner = if in_a {
+                    a.resize_toward(id, dir, step)
+                } else {
+                    b.resize_toward(id, dir, step)
+                };
                 if inner {
                     return true;
                 }
-                let matches = matches!((dir, *side_by_side), (Dir::Left | Dir::Right, true) | (Dir::Up | Dir::Down, false));
+                let matches = matches!(
+                    (dir, *side_by_side),
+                    (Dir::Left | Dir::Right, true) | (Dir::Up | Dir::Down, false)
+                );
                 if !matches {
                     return false;
                 }
-                let d = if matches!(dir, Dir::Right | Dir::Down) { step } else { -step };
+                let d = if matches!(dir, Dir::Right | Dir::Down) {
+                    step
+                } else {
+                    -step
+                };
                 *ratio = (*ratio + d).clamp(0.1, 0.9);
                 true
             }
@@ -152,7 +202,17 @@ impl Node {
     pub fn renumber(&self, map: &dyn Fn(u64) -> u64) -> Node {
         match self {
             Node::Leaf(id) => Node::Leaf(map(*id)),
-            Node::Split { side_by_side, ratio, a, b } => Node::Split { side_by_side: *side_by_side, ratio: *ratio, a: Box::new(a.renumber(map)), b: Box::new(b.renumber(map)) },
+            Node::Split {
+                side_by_side,
+                ratio,
+                a,
+                b,
+            } => Node::Split {
+                side_by_side: *side_by_side,
+                ratio: *ratio,
+                a: Box::new(a.renumber(map)),
+                b: Box::new(b.renumber(map)),
+            },
         }
     }
 }
@@ -160,10 +220,16 @@ impl Node {
 fn halves(area: Rect, side_by_side: bool, ratio: f32) -> (Rect, Rect) {
     if side_by_side {
         let x = (area.min.x + area.width() * ratio).round();
-        (Rect::from_min_max(area.min, pos2(x - GAP / 2.0, area.max.y)), Rect::from_min_max(pos2(x + GAP / 2.0, area.min.y), area.max))
+        (
+            Rect::from_min_max(area.min, pos2(x - GAP / 2.0, area.max.y)),
+            Rect::from_min_max(pos2(x + GAP / 2.0, area.min.y), area.max),
+        )
     } else {
         let y = (area.min.y + area.height() * ratio).round();
-        (Rect::from_min_max(area.min, pos2(area.max.x, y - GAP / 2.0)), Rect::from_min_max(pos2(area.min.x, y + GAP / 2.0), area.max))
+        (
+            Rect::from_min_max(area.min, pos2(area.max.x, y - GAP / 2.0)),
+            Rect::from_min_max(pos2(area.min.x, y + GAP / 2.0), area.max),
+        )
     }
 }
 
@@ -177,7 +243,9 @@ pub fn neighbor(rects: &[(u64, Rect)], from: u64, dir: Dir) -> Option<u64> {
             *id != from
                 && match dir {
                     Dir::Left => o.max.x <= r.min.x + 1.0 && o.min.y < r.max.y && o.max.y > r.min.y,
-                    Dir::Right => o.min.x >= r.max.x - 1.0 && o.min.y < r.max.y && o.max.y > r.min.y,
+                    Dir::Right => {
+                        o.min.x >= r.max.x - 1.0 && o.min.y < r.max.y && o.max.y > r.min.y
+                    }
                     Dir::Up => o.max.y <= r.min.y + 1.0 && o.min.x < r.max.x && o.max.x > r.min.x,
                     Dir::Down => o.min.y >= r.max.y - 1.0 && o.min.x < r.max.x && o.max.x > r.min.x,
                 }

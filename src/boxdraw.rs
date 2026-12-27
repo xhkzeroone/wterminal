@@ -2,7 +2,7 @@
 //! drawn as shapes that fill the cell exactly, so frames of TUI programs join up whatever the
 //! font has.
 
-use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
 
 /// Weights of the four arms (left, right, up, down): 0 none, 1 light, 2 heavy, 3 double.
 /// 'd' = dashed variants, handled separately.
@@ -58,11 +58,29 @@ pub fn draw(p: &Painter, r: Rect, c: char, col: Color32, ppp: f32) -> bool {
         }
         0x254C..=0x254F => {
             let k = u - 0x254C;
-            dashes(p, r, k < 2, 2, if k % 2 == 0 { light } else { heavy }, col, cx, cy);
+            dashes(
+                p,
+                r,
+                k < 2,
+                2,
+                if k % 2 == 0 { light } else { heavy },
+                col,
+                cx,
+                cy,
+            );
             true
         }
         0x2550..=0x256C => {
-            lines(p, r, arms(DOUBLE[(u - 0x2550) as usize]), light, heavy, col, cx, cy);
+            lines(
+                p,
+                r,
+                arms(DOUBLE[(u - 0x2550) as usize]),
+                light,
+                heavy,
+                col,
+                cx,
+                cy,
+            );
             true
         }
         0x256D..=0x2570 => {
@@ -103,12 +121,20 @@ pub fn draw(p: &Painter, r: Rect, c: char, col: Color32, ppp: f32) -> bool {
         }
         // powerline: solid and thin triangles
         0xE0B0 | 0xE0B2 => {
-            let pts = if u == 0xE0B0 { vec![r.left_top(), pos2(r.max.x, r.center().y), r.left_bottom()] } else { vec![r.right_top(), r.right_bottom(), pos2(r.min.x, r.center().y)] };
+            let pts = if u == 0xE0B0 {
+                vec![r.left_top(), pos2(r.max.x, r.center().y), r.left_bottom()]
+            } else {
+                vec![r.right_top(), r.right_bottom(), pos2(r.min.x, r.center().y)]
+            };
             p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
             true
         }
         0xE0B1 | 0xE0B3 => {
-            let pts = if u == 0xE0B1 { vec![r.left_top(), pos2(r.max.x, r.center().y), r.left_bottom()] } else { vec![r.right_top(), pos2(r.min.x, r.center().y), r.right_bottom()] };
+            let pts = if u == 0xE0B1 {
+                vec![r.left_top(), pos2(r.max.x, r.center().y), r.left_bottom()]
+            } else {
+                vec![r.right_top(), pos2(r.min.x, r.center().y), r.right_bottom()]
+            };
             p.add(Shape::line(pts, Stroke::new(light, col)));
             true
         }
@@ -131,15 +157,34 @@ fn lines(p: &Painter, r: Rect, a: [u8; 4], light: f32, heavy: f32, col: Color32,
             continue;
         }
         let left = i == 0;
-        let ext = if has_double_v { gap + light / 2.0 } else { width(max_v) / 2.0 };
-        let (x0, x1) = if left { (r.min.x, cx + ext) } else { (cx - ext, r.max.x) };
+        let ext = if has_double_v {
+            gap + light / 2.0
+        } else {
+            width(max_v) / 2.0
+        };
+        let (x0, x1) = if left {
+            (r.min.x, cx + ext)
+        } else {
+            (cx - ext, r.max.x)
+        };
         if w == 3 {
             for dy in [-gap, gap] {
-                p.rect_filled(Rect::from_min_max(pos2(x0, cy + dy - light / 2.0), pos2(x1, cy + dy + light / 2.0)), 0.0, col);
+                p.rect_filled(
+                    Rect::from_min_max(
+                        pos2(x0, cy + dy - light / 2.0),
+                        pos2(x1, cy + dy + light / 2.0),
+                    ),
+                    0.0,
+                    col,
+                );
             }
         } else {
             let t = width(w);
-            p.rect_filled(Rect::from_min_max(pos2(x0, cy - t / 2.0), pos2(x1, cy + t / 2.0)), 0.0, col);
+            p.rect_filled(
+                Rect::from_min_max(pos2(x0, cy - t / 2.0), pos2(x1, cy + t / 2.0)),
+                0.0,
+                col,
+            );
         }
     }
     // vertical arms
@@ -148,27 +193,65 @@ fn lines(p: &Painter, r: Rect, a: [u8; 4], light: f32, heavy: f32, col: Color32,
             continue;
         }
         let up = i == 0;
-        let ext = if has_double_h { gap + light / 2.0 } else { width(max_h) / 2.0 };
-        let (y0, y1) = if up { (r.min.y, cy + ext) } else { (cy - ext, r.max.y) };
+        let ext = if has_double_h {
+            gap + light / 2.0
+        } else {
+            width(max_h) / 2.0
+        };
+        let (y0, y1) = if up {
+            (r.min.y, cy + ext)
+        } else {
+            (cy - ext, r.max.y)
+        };
         if w == 3 {
             for dx in [-gap, gap] {
-                p.rect_filled(Rect::from_min_max(pos2(cx + dx - light / 2.0, y0), pos2(cx + dx + light / 2.0, y1)), 0.0, col);
+                p.rect_filled(
+                    Rect::from_min_max(
+                        pos2(cx + dx - light / 2.0, y0),
+                        pos2(cx + dx + light / 2.0, y1),
+                    ),
+                    0.0,
+                    col,
+                );
             }
         } else {
             let t = width(w);
-            p.rect_filled(Rect::from_min_max(pos2(cx - t / 2.0, y0), pos2(cx + t / 2.0, y1)), 0.0, col);
+            p.rect_filled(
+                Rect::from_min_max(pos2(cx - t / 2.0, y0), pos2(cx + t / 2.0, y1)),
+                0.0,
+                col,
+            );
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn dashes(p: &Painter, r: Rect, horizontal: bool, n: usize, w: f32, col: Color32, cx: f32, cy: f32) {
+fn dashes(
+    p: &Painter,
+    r: Rect,
+    horizontal: bool,
+    n: usize,
+    w: f32,
+    col: Color32,
+    cx: f32,
+    cy: f32,
+) {
     let len = if horizontal { r.width() } else { r.height() };
     let seg = len / n as f32;
     for i in 0..n {
         let a = i as f32 * seg + seg * 0.15;
         let b = (i + 1) as f32 * seg - seg * 0.15;
-        let rr = if horizontal { Rect::from_min_max(pos2(r.min.x + a, cy - w / 2.0), pos2(r.min.x + b, cy + w / 2.0)) } else { Rect::from_min_max(pos2(cx - w / 2.0, r.min.y + a), pos2(cx + w / 2.0, r.min.y + b)) };
+        let rr = if horizontal {
+            Rect::from_min_max(
+                pos2(r.min.x + a, cy - w / 2.0),
+                pos2(r.min.x + b, cy + w / 2.0),
+            )
+        } else {
+            Rect::from_min_max(
+                pos2(cx - w / 2.0, r.min.y + a),
+                pos2(cx + w / 2.0, r.min.y + b),
+            )
+        };
         p.rect_filled(rr, 0.0, col);
     }
 }
@@ -194,7 +277,10 @@ fn arc(p: &Painter, r: Rect, k: u32, w: f32, col: Color32, cx: f32, cy: f32) {
     for i in 0..=n {
         let t = i as f32 / n as f32 * std::f32::consts::FRAC_PI_2;
         // from (cx, center.y) to (center.x, cy)
-        pts.push(pos2(center.x - sx * rad * t.cos(), center.y - sy * rad * t.sin()));
+        pts.push(pos2(
+            center.x - sx * rad * t.cos(),
+            center.y - sy * rad * t.sin(),
+        ));
     }
     pts.push(pos2(edge_x, cy));
     p.add(Shape::line(pts, Stroke::new(w, col)));
@@ -202,7 +288,12 @@ fn arc(p: &Painter, r: Rect, k: u32, w: f32, col: Color32, cx: f32, cy: f32) {
 
 fn blocks(p: &Painter, r: Rect, u: u32, col: Color32) {
     let (w, h) = (r.width(), r.height());
-    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(pos2(r.min.x + x0 * w, r.min.y + y0 * h), pos2(r.min.x + x1 * w, r.min.y + y1 * h));
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        Rect::from_min_max(
+            pos2(r.min.x + x0 * w, r.min.y + y0 * h),
+            pos2(r.min.x + x1 * w, r.min.y + y1 * h),
+        )
+    };
     let fill = |rr: Rect| {
         p.rect_filled(rr, 0.0, col);
     };
@@ -220,7 +311,11 @@ fn blocks(p: &Painter, r: Rect, u: u32, col: Color32) {
         0x2590 => fill(rect(0.5, 0.0, 1.0, 1.0)),
         0x2591..=0x2593 => {
             let a = [64u8, 128, 192][(u - 0x2591) as usize];
-            p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a));
+            p.rect_filled(
+                r,
+                0.0,
+                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), a),
+            );
         }
         0x2594 => fill(rect(0.0, 0.0, 1.0, 0.125)),
         0x2595 => fill(rect(0.875, 0.0, 1.0, 1.0)),
@@ -238,7 +333,12 @@ fn blocks(p: &Painter, r: Rect, u: u32, col: Color32) {
                 0x259E => 0b0110,
                 _ => 0b0111,
             };
-            for (bit, (x, y)) in [(0b1000, (0.0, 0.0)), (0b0100, (0.5, 0.0)), (0b0010, (0.0, 0.5)), (0b0001, (0.5, 0.5))] {
+            for (bit, (x, y)) in [
+                (0b1000, (0.0, 0.0)),
+                (0b0100, (0.5, 0.0)),
+                (0b0010, (0.0, 0.5)),
+                (0b0001, (0.5, 0.5)),
+            ] {
                 if q & bit != 0 {
                     fill(rect(x, y, x + 0.5, y + 0.5));
                 }

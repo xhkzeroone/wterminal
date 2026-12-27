@@ -12,14 +12,30 @@ pub struct Profile {
 
 impl Profile {
     pub fn command(&self, cwd: Option<PathBuf>) -> crate::pty::Command {
-        crate::pty::Command { program: self.program.clone(), args: vec![], login: true, cwd }
+        crate::pty::Command {
+            program: self.program.clone(),
+            args: vec![],
+            login: true,
+            cwd,
+        }
     }
 }
 
 fn usable(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if ["nologin", "false", "git-shell", "systemd-home-fallback-shell", "rbash"].contains(&name.as_str()) {
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if [
+        "nologin",
+        "false",
+        "git-shell",
+        "systemd-home-fallback-shell",
+        "rbash",
+    ]
+    .contains(&name.as_str())
+    {
         return false;
     }
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -37,12 +53,21 @@ pub fn load() -> Vec<Profile> {
         if list.iter().any(|(r, _)| *r == real) {
             return;
         }
-        let mut name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_owned());
+        let mut name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_owned());
         // two different programs with one name (e.g. /usr/bin/sh vs /usr/local/bin/sh)
         if list.iter().any(|(_, x)| x.name == name) {
             name = path.to_owned();
         }
-        list.push((real, Profile { name, program: path.trim().to_owned() }));
+        list.push((
+            real,
+            Profile {
+                name,
+                program: path.trim().to_owned(),
+            },
+        ));
     }
     if let Ok(sh) = std::env::var("SHELL") {
         add(&mut list, &sh);

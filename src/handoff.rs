@@ -10,8 +10,8 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use alacritty_terminal::grid::{Dimensions, Grid};
@@ -62,7 +62,9 @@ impl Offer {
 }
 
 fn runtime_dir() -> PathBuf {
-    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     base.join("wterminal")
 }
 
@@ -73,39 +75,45 @@ pub fn offer(layout: Node, focus: usize, panes: Vec<Arc<Session>>) -> io::Result
     std::fs::create_dir_all(&dir)?;
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    let path = dir.join(format!("{}-{}.sock", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join(format!(
+        "{}-{}.sock",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
     listener.set_nonblocking(true)?;
     let cancel = Arc::new(AtomicBool::new(false));
     PENDING.fetch_add(1, Ordering::Relaxed);
     let (c, p) = (cancel.clone(), path.clone());
-    std::thread::Builder::new().name("wterminal-handoff".into()).spawn(move || {
-        let start = Instant::now();
-        loop {
-            match listener.accept() {
-                Ok((stream, _)) => {
-                    if let Err(e) = send(stream, &layout, focus, &panes) {
-                        eprintln!("tab hand-over: {e}");
-                    }
-                    break;
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    if c.load(Ordering::Relaxed) || start.elapsed() > Duration::from_secs(60) {
+    std::thread::Builder::new()
+        .name("wterminal-handoff".into())
+        .spawn(move || {
+            let start = Instant::now();
+            loop {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        if let Err(e) = send(stream, &layout, focus, &panes) {
+                            eprintln!("tab hand-over: {e}");
+                        }
                         break;
                     }
-                    std::thread::sleep(Duration::from_millis(15));
-                }
-                Err(e) => {
-                    eprintln!("tab hand-over: {e}");
-                    break;
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        if c.load(Ordering::Relaxed) || start.elapsed() > Duration::from_secs(60) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(15));
+                    }
+                    Err(e) => {
+                        eprintln!("tab hand-over: {e}");
+                        break;
+                    }
                 }
             }
-        }
-        let _ = std::fs::remove_file(&p);
-        drop(panes);
-        PENDING.fetch_sub(1, Ordering::Relaxed);
-    })?;
+            let _ = std::fs::remove_file(&p);
+            drop(panes);
+            PENDING.fetch_sub(1, Ordering::Relaxed);
+        })?;
     Ok(Offer { path, cancel })
 }
 
@@ -117,9 +125,21 @@ fn send(stream: UnixStream, layout: &Node, focus: usize, panes: &[Arc<Session>])
         let mut t = s.term.lock();
         let replay = dump(&mut t);
         let size = s.size();
-        states.push(PaneState { pid: s.pty.pid, profile: s.profile.clone(), title: s.title(), cols: size.cols, rows: size.rows, replay });
+        states.push(PaneState {
+            pid: s.pty.pid,
+            profile: s.profile.clone(),
+            title: s.title(),
+            cols: size.cols,
+            rows: size.rows,
+            replay,
+        });
     }
-    let json = serde_json::to_vec(&TabState { layout: layout.clone(), focus, panes: states }).map_err(io::Error::other)?;
+    let json = serde_json::to_vec(&TabState {
+        layout: layout.clone(),
+        focus,
+        panes: states,
+    })
+    .map_err(io::Error::other)?;
     let fds: Vec<RawFd> = panes.iter().map(|s| s.pty.fd()).collect();
     send_fds(&stream, &(json.len() as u64).to_le_bytes(), &fds)?;
     (&stream).write_all(&json)?;
@@ -148,7 +168,10 @@ fn send_fds(s: &UnixStream, data: &[u8], fds: &[RawFd]) -> io::Result<()> {
     unsafe {
         let space = libc::CMSG_SPACE((fds.len() * std::mem::size_of::<RawFd>()) as u32) as usize;
         let mut cbuf = vec![0u8; space];
-        let mut iov = libc::iovec { iov_base: data.as_ptr() as *mut _, iov_len: data.len() };
+        let mut iov = libc::iovec {
+            iov_base: data.as_ptr() as *mut _,
+            iov_len: data.len(),
+        };
         let mut msg: libc::msghdr = std::mem::zeroed();
         msg.msg_iov = &mut iov;
         msg.msg_iovlen = 1;
@@ -172,13 +195,20 @@ fn recv_fds(s: &UnixStream, data: &mut [u8]) -> io::Result<Vec<OwnedFd>> {
     unsafe {
         let space = libc::CMSG_SPACE((MAX * std::mem::size_of::<RawFd>()) as u32) as usize;
         let mut cbuf = vec![0u8; space];
-        let mut iov = libc::iovec { iov_base: data.as_mut_ptr().cast(), iov_len: data.len() };
+        let mut iov = libc::iovec {
+            iov_base: data.as_mut_ptr().cast(),
+            iov_len: data.len(),
+        };
         let mut msg: libc::msghdr = std::mem::zeroed();
         msg.msg_iov = &mut iov;
         msg.msg_iovlen = 1;
         msg.msg_control = cbuf.as_mut_ptr().cast();
         msg.msg_controllen = space as _;
-        let n = libc::recvmsg(s.as_raw_fd(), &mut msg, libc::MSG_CMSG_CLOEXEC | libc::MSG_WAITALL);
+        let n = libc::recvmsg(
+            s.as_raw_fd(),
+            &mut msg,
+            libc::MSG_CMSG_CLOEXEC | libc::MSG_WAITALL,
+        );
         if n < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -231,7 +261,14 @@ fn sgr_color(out: &mut String, c: Color, fg: bool) {
 fn sgr(out: &mut String, cell: &Cell) {
     out.push_str("\x1b[0");
     let f = cell.flags;
-    for (flag, code) in [(Flags::BOLD, "1"), (Flags::DIM, "2"), (Flags::ITALIC, "3"), (Flags::INVERSE, "7"), (Flags::HIDDEN, "8"), (Flags::STRIKEOUT, "9")] {
+    for (flag, code) in [
+        (Flags::BOLD, "1"),
+        (Flags::DIM, "2"),
+        (Flags::ITALIC, "3"),
+        (Flags::INVERSE, "7"),
+        (Flags::HIDDEN, "8"),
+        (Flags::STRIKEOUT, "9"),
+    ] {
         if f.contains(flag) {
             out.push(';');
             out.push_str(code);
@@ -256,7 +293,15 @@ fn sgr(out: &mut String, cell: &Cell) {
 type Pen = (Color, Color, Flags);
 
 fn pen(c: &Cell) -> Pen {
-    (c.fg, c.bg, c.flags & !(Flags::WRAPLINE | Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER))
+    (
+        c.fg,
+        c.bg,
+        c.flags
+            & !(Flags::WRAPLINE
+                | Flags::WIDE_CHAR
+                | Flags::WIDE_CHAR_SPACER
+                | Flags::LEADING_WIDE_CHAR_SPACER),
+    )
 }
 
 /// One row; `trim` drops trailing blank cells. Returns whether the row wraps into the next one.
@@ -268,7 +313,12 @@ fn row(out: &mut String, grid: &Grid<Cell>, line: Line, trim: bool, cur: &mut Op
     if trim && !wraps {
         while end > 0 {
             let c = &r[Column(end - 1)];
-            if (c.c == ' ' || c.c == '\0') && c.bg == Color::Named(NamedColor::Background) && !c.flags.intersects(Flags::INVERSE | Flags::ALL_UNDERLINES | Flags::STRIKEOUT) {
+            if (c.c == ' ' || c.c == '\0')
+                && c.bg == Color::Named(NamedColor::Background)
+                && !c
+                    .flags
+                    .intersects(Flags::INVERSE | Flags::ALL_UNDERLINES | Flags::STRIKEOUT)
+            {
                 end -= 1;
             } else {
                 break;
@@ -277,7 +327,9 @@ fn row(out: &mut String, grid: &Grid<Cell>, line: Line, trim: bool, cur: &mut Op
     }
     for x in 0..end {
         let c = &r[Column(x)];
-        if c.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+        if c.flags
+            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
             continue;
         }
         let p = pen(c);
