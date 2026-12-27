@@ -19,4 +19,4 @@ Actions=new-window;
 [Desktop Action new-window]
 Name=New window
 Name[vi]=Cửa sổ mới
-Exec=wterminal
+Exec=wterminal --new-window

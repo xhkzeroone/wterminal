@@ -115,6 +115,8 @@ pub struct App {
     pending: Vec<Act>,
     open_menu: bool,
     menu: Option<GlobalMenu<Act>>,
+    /// receives the tabs asked for by a later `wterminal …`
+    instance: Option<w11ui::instance::Instance>,
 }
 
 fn search_id() -> egui::Id {
@@ -134,7 +136,15 @@ impl App {
         w11ui::style::install(ctx, &w11ui::style::Options::default());
         // Ctrl+= / Ctrl+- / Ctrl+0 zoom the terminal text, not the whole window
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        let instance = match w11ui::instance::Instance::listen(crate::APP_ID, ctx) {
+            Ok(i) => Some(i),
+            Err(e) => {
+                eprintln!("instance: {e}");
+                None
+            }
+        };
         let mut app = App {
+            instance,
             font_size: settings.font_size,
             settings_stamp: Settings::stamp(),
             settings,
@@ -184,18 +194,32 @@ impl App {
                 Err(e) => eprintln!("take {}: {e}", p.display()),
             }
         }
-        if !ok && let Some(cmd) = command {
-            ok = app.open_command(ctx, cmd, cwd.clone());
-        }
         if !ok {
-            let idx = profile.and_then(|n| {
-                app.profiles
-                    .iter()
-                    .position(|p| p.name == n || p.program == n)
-            });
-            app.open_tab(ctx, idx, cwd);
+            app.launch(
+                ctx,
+                crate::Launch {
+                    profile,
+                    cwd,
+                    command,
+                },
+            );
         }
         app
+    }
+
+    /// A tab for `wterminal [--profile] [--working-directory] [-e]`: the command, else the shell.
+    fn launch(&mut self, ctx: &egui::Context, l: crate::Launch) {
+        if let Some(cmd) = l.command
+            && self.open_command(ctx, cmd, l.cwd.clone())
+        {
+            return;
+        }
+        let idx = l.profile.and_then(|n| {
+            self.profiles
+                .iter()
+                .position(|p| p.name == n || p.program == n)
+        });
+        self.open_tab(ctx, idx, l.cwd);
     }
 
     // ---- helpers --------------------------------------------------------------------------
@@ -511,7 +535,7 @@ impl App {
                 self.open_tab(ctx, p, cwd);
             }
             Act::NewWindow => {
-                spawn_window(&[]);
+                spawn_window(&[crate::NEW_WINDOW_ARG]);
             }
             Act::DuplicateTab => {
                 let prof = self
@@ -2108,6 +2132,22 @@ impl eframe::App for App {
             self.pending.extend(m.poll());
         }
         w11ui::sysconf::poll(&ctx);
+
+        // tabs asked for by a later `wterminal …`: open here, raise the window
+        let mut asked = vec![];
+        if let Some(inst) = &mut self.instance {
+            inst.set_focused(ctx.input(|i| i.focused));
+            asked = inst.poll();
+        }
+        if !asked.is_empty() {
+            for a in &asked {
+                self.launch(&ctx, crate::Launch::decode(a));
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Informational,
+            ));
+        }
         self.reload_settings_if_changed(&ctx);
         self.reap(&ctx);
 
