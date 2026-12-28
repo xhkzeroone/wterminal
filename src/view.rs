@@ -1136,7 +1136,7 @@ pub fn show(
             w11ui::ctxmenu::separator(ui);
             if w11ui::ctxmenu::item(
                 ui,
-                Some(Icon::ViewDetails),
+                Some(Icon::SplitRight),
                 &tr!("menu.split_right"),
                 "Alt+Shift++",
                 true,
@@ -1147,7 +1147,7 @@ pub fn show(
             }
             if w11ui::ctxmenu::item(
                 ui,
-                Some(Icon::PreviewPane),
+                Some(Icon::SplitDown),
                 &tr!("menu.split_down"),
                 "Alt+Shift+-",
                 true,

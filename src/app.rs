@@ -9,7 +9,7 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::grid::Scroll;
 use alacritty_terminal::index::{Column, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
-use egui::{Color32, Event, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Event, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
 use w11ui::dnd::{Dnd, DndEvent};
 use w11ui::icons::Icon;
 use w11ui::tabdrag::{Outcome, TabDrag};
@@ -257,14 +257,10 @@ impl App {
             .frame(
                 egui::Frame::new()
                     .fill(ui.visuals().panel_fill)
-                    .inner_margin(egui::Margin {
-                        left: 6,
-                        right: 6,
-                        top: 2,
-                        bottom: 2,
-                    }),
+                    // no sidebar: 12 at both ends, like notepad's menu bar
+                    .inner_margin(w11ui::tokens::margin_bar_single()),
             )
-            .show_separator_line(false)
+            .show_separator_line(true)
             .show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     for m in items {
@@ -1090,9 +1086,10 @@ impl App {
                 pos2(full.center().x - 4.0, full.center().y + 3.0),
                 vec2(24.0, 28.0),
             );
-            if resp.hovered() {
-                ui.painter()
-                    .rect_filled(r, 5.0, ui.visuals().widgets.hovered.weak_bg_fill);
+            // grey while its menu is open, like every on-state
+            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
+            if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, open) {
+                ui.painter().rect_filled(r, w11ui::tokens::RADIUS_MD, f);
             }
             w11ui::icons::paint(
                 ui.painter(),
@@ -1138,8 +1135,14 @@ impl App {
                     menu_act = Some(Act::NewWindow);
                     ui.close();
                 }
-                if w11ui::ctxmenu::item(ui, Some(Icon::More), &tr!("menu.settings"), "Ctrl+,", true)
-                    .clicked()
+                if w11ui::ctxmenu::item(
+                    ui,
+                    Some(Icon::Settings),
+                    &tr!("menu.settings"),
+                    "Ctrl+,",
+                    true,
+                )
+                .clicked()
                 {
                     menu_act = Some(Act::Settings);
                     ui.close();
@@ -1247,21 +1250,31 @@ impl App {
             }
             if let Some(code) = p.exit_note {
                 let txt = tr!("pane.exited", code = code);
-                let g =
-                    ui.painter()
-                        .layout_no_wrap(txt, egui::FontId::proportional(13.0), scheme.fg);
-                let br = Rect::from_min_size(
-                    pos2(r.min.x + 12.0, r.max.y - g.size().y - 22.0),
-                    g.size() + vec2(20.0, 12.0),
+                use w11ui::tokens as tk;
+                let c = tk::colors(ui.visuals());
+                let g = ui.painter().layout_no_wrap(
+                    txt,
+                    egui::FontId::proportional(tk::TEXT_BODY),
+                    c.text_primary,
                 );
-                ui.painter().rect_filled(br, 6.0, ui.visuals().window_fill);
+                // a note card 12 from the pane's corner, inset 12 × 8
+                let br = Rect::from_min_size(
+                    pos2(
+                        r.min.x + tk::SPACE_12,
+                        r.max.y - g.size().y - 2.0 * tk::SPACE_8 - tk::SPACE_12,
+                    ),
+                    g.size() + vec2(2.0 * tk::SPACE_12, 2.0 * tk::SPACE_8),
+                );
+                ui.painter()
+                    .rect_filled(br, tk::RADIUS_LG, c.surface_window);
                 ui.painter().rect_stroke(
                     br,
-                    6.0,
-                    Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+                    tk::RADIUS_LG,
+                    Stroke::new(1.0, c.stroke_divider),
                     egui::StrokeKind::Inside,
                 );
-                ui.painter().galley(br.min + vec2(10.0, 6.0), g, scheme.fg);
+                ui.painter()
+                    .galley(br.min + vec2(tk::SPACE_12, tk::SPACE_8), g, c.text_primary);
             }
         }
         // dividers (drag to resize) and the focus frame
@@ -1269,7 +1282,7 @@ impl App {
         if let Some(tab) = self.tabs.get(self.active) {
             tab.root.dividers(area, &mut vec![], &mut divs);
         }
-        let line = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        let line = w11ui::tokens::colors(ui.visuals()).stroke_divider;
         for (k, d) in divs.iter().enumerate() {
             ui.painter()
                 .rect_filled(d.rect, 0.0, w11ui::style::title_fill(ui.visuals()));
@@ -1306,7 +1319,7 @@ impl App {
         }
         if multi {
             if let Some((_, r)) = rects.iter().find(|(id, _)| *id == focus) {
-                let accent = ui.visuals().selection.stroke.color;
+                let accent = w11ui::tokens::colors(ui.visuals()).accent;
                 ui.painter().rect_stroke(
                     *r,
                     0.0,
@@ -1338,17 +1351,22 @@ impl App {
             .fixed_pos(pos2(pane.max.x - w - 22.0, pane.min.y + 8.0))
             .order(egui::Order::Foreground)
             .show(&ctx, |ui| {
+                // a flyout: inset 6, the field and its buttons 2 apart
                 egui::Frame::popup(ui.style())
-                    .inner_margin(egui::Margin::symmetric(8, 6))
+                    .inner_margin(egui::Margin::same(w11ui::tokens::INSET_FLYOUT))
                     .show(ui, |ui| {
                         ui.set_width(w);
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.spacing_mut().item_spacing.x = w11ui::tokens::SPACE_2;
                             let before = se.query.clone();
                             let out = egui::TextEdit::singleline(&mut se.query)
                                 .id(search_id())
                                 .hint_text(tr!("find.hint"))
-                                .desired_width(w - 120.0)
+                                .desired_width(
+                                    w - 4.0 * w11ui::tokens::ICON_BUTTON_W
+                                        - 3.0 * w11ui::tokens::SPACE_2
+                                        - w11ui::tokens::SPACE_8,
+                                )
                                 .show(ui);
                             w11ui::textinput::field(ui, &out, &se.query);
                             if std::mem::take(&mut se.focus_box) {
@@ -1373,8 +1391,8 @@ impl App {
                             if se.query != before {
                                 step = Some(true);
                             }
-                            if ui
-                                .selectable_label(se.case, "Aa")
+                            ui.add_space(w11ui::tokens::SPACE_8 - w11ui::tokens::SPACE_2);
+                            if text_toggle(ui, se.case, "Aa")
                                 .on_hover_text(tr!("find.case"))
                                 .clicked()
                             {
@@ -1394,10 +1412,11 @@ impl App {
                             }
                         });
                         if se.not_found && !se.query.is_empty() {
+                            ui.add_space(w11ui::tokens::SPACE_4);
                             ui.label(
                                 egui::RichText::new(tr!("find.none"))
-                                    .small()
-                                    .color(ui.visuals().weak_text_color()),
+                                    .size(w11ui::tokens::TEXT_CAPTION)
+                                    .color(w11ui::tokens::colors(ui.visuals()).text_secondary),
                             );
                         }
                     });
@@ -1433,7 +1452,11 @@ impl App {
                                 .fit_to_exact_size(vec2(72.0, 72.0)),
                         );
                         ui.add_space(6.0);
-                        ui.label(egui::RichText::new(tr!("app.name")).size(20.0).strong());
+                        ui.label(
+                            egui::RichText::new(tr!("app.name"))
+                                .size(w11ui::tokens::TEXT_TITLE)
+                                .strong(),
+                        );
                         ui.label(tr!("about.version", v = env!("CARGO_PKG_VERSION")));
                         ui.add_space(6.0);
                         ui.label(tr!("about.desc"));
@@ -1445,8 +1468,8 @@ impl App {
                         ui.add_space(4.0);
                         ui.label(
                             egui::RichText::new(tr!("about.license"))
-                                .small()
-                                .color(ui.visuals().weak_text_color()),
+                                .size(w11ui::tokens::TEXT_CAPTION)
+                                .color(w11ui::tokens::colors(ui.visuals()).text_secondary),
                         );
                     });
                 },
@@ -1479,28 +1502,34 @@ impl App {
             );
             let mut answer: Option<bool> = None;
             let mut dont = self.dont_ask;
-            let open = w11ui::chrome::dialog_window(ctx, "confirm", &title, [440.0, 170.0], |ui| {
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(&title).size(15.0).strong());
-                ui.add_space(4.0);
-                ui.label(&what);
-                ui.add_space(6.0);
-                ui.checkbox(&mut dont, tr!("confirm.dont_ask"));
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button(tr!("confirm.cancel")).clicked() {
+            let open = w11ui::chrome::dialog_window(ctx, "confirm", &title, [440.0, 190.0], |ui| {
+                use w11ui::tokens as tk;
+                w11ui::chrome::dialog_body(
+                    ui,
+                    |ui| {
+                        ui.label(egui::RichText::new(&title).size(tk::TEXT_SUBTITLE).strong());
+                        ui.add_space(tk::SPACE_4);
+                        ui.add(egui::Label::new(&what).wrap());
+                        ui.add_space(tk::SPACE_12);
+                        w11ui::check::checkbox(ui, &mut dont, tr!("confirm.dont_ask"));
+                    },
+                    // right to left: Cancel at the edge, the main button left of it
+                    |ui| {
+                        if ui
+                            .add(w11ui::button::standard(tr!("confirm.cancel")).dialog())
+                            .clicked()
+                        {
                             answer = Some(false);
                         }
-                        let b = egui::Button::new(
-                            egui::RichText::new(tr!("confirm.close")).color(Color32::WHITE),
-                        )
-                        .fill(ui.visuals().selection.stroke.color);
-                        let r = ui.add(b);
-                        if r.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                        if ui
+                            .add(w11ui::button::accent(tr!("confirm.close")).dialog())
+                            .clicked()
+                            || ui.input(|i| i.key_pressed(Key::Enter))
+                        {
                             answer = Some(true);
                         }
-                    });
-                });
+                    },
+                );
             });
             self.dont_ask = dont;
             if !open {
@@ -1549,10 +1578,12 @@ impl App {
             [560.0, 520.0],
             |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
+                    use w11ui::tokens as tk;
+                    ui.spacing_mut().item_spacing.y = tk::SPACE_8;
+                    // label column and control column 24 apart, rows 12 apart
                     egui::Grid::new("wt-settings")
                         .num_columns(2)
-                        .spacing([24.0, 10.0])
+                        .spacing([tk::SPACE_24, tk::SPACE_12])
                         .show(ui, |ui| {
                             ui.label(tr!("settings.language"));
                             let cur = w11ui::i18n::LANGUAGES
@@ -1562,13 +1593,19 @@ impl App {
                             egui::ComboBox::from_id_salt("lang")
                                 .selected_text(cur)
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(
+                                    w11ui::check::option_value(
+                                        ui,
                                         &mut s.language,
                                         String::new(),
                                         tr!("settings.system"),
                                     );
                                     for (c, n) in w11ui::i18n::LANGUAGES {
-                                        ui.selectable_value(&mut s.language, c.to_string(), *n);
+                                        w11ui::check::option_value(
+                                            ui,
+                                            &mut s.language,
+                                            c.to_string(),
+                                            *n,
+                                        );
                                     }
                                 });
                             ui.end_row();
@@ -1582,13 +1619,15 @@ impl App {
                             egui::ComboBox::from_id_salt("profile")
                                 .selected_text(cur)
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(
+                                    w11ui::check::option_value(
+                                        ui,
                                         &mut s.default_profile,
                                         String::new(),
                                         format!("{} ($SHELL)", profiles[0].name),
                                     );
                                     for p in &profiles[1..] {
-                                        ui.selectable_value(
+                                        w11ui::check::option_value(
+                                            ui,
                                             &mut s.default_profile,
                                             p.name.clone(),
                                             &p.name,
@@ -1607,13 +1646,19 @@ impl App {
                                 .selected_text(cur)
                                 .height(320.0)
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(
+                                    w11ui::check::option_value(
+                                        ui,
                                         &mut s.font_family,
                                         String::new(),
                                         tr!("settings.system_mono"),
                                     );
                                     for f in &fonts {
-                                        ui.selectable_value(&mut s.font_family, f.clone(), f);
+                                        w11ui::check::option_value(
+                                            ui,
+                                            &mut s.font_family,
+                                            f.clone(),
+                                            f,
+                                        );
                                     }
                                 });
                             ui.end_row();
@@ -1662,7 +1707,11 @@ impl App {
                             ui.end_row();
 
                             ui.label("");
-                            ui.checkbox(&mut s.cursor_blink, tr!("settings.cursor_blink"));
+                            w11ui::check::checkbox(
+                                ui,
+                                &mut s.cursor_blink,
+                                tr!("settings.cursor_blink"),
+                            );
                             ui.end_row();
 
                             ui.label(tr!("settings.opacity"));
@@ -1677,11 +1726,17 @@ impl App {
                             );
                             ui.end_row();
                         });
+                    ui.add_space(tk::SPACE_8);
                     ui.separator();
-                    ui.checkbox(&mut s.copy_on_select, tr!("settings.copy_on_select"));
-                    ui.checkbox(&mut s.inherit_cwd, tr!("settings.inherit_cwd"));
-                    ui.checkbox(&mut s.confirm_close, tr!("settings.confirm_close"));
-                    ui.add_space(6.0);
+                    ui.add_space(tk::SPACE_8);
+                    w11ui::check::checkbox(
+                        ui,
+                        &mut s.copy_on_select,
+                        tr!("settings.copy_on_select"),
+                    );
+                    w11ui::check::checkbox(ui, &mut s.inherit_cwd, tr!("settings.inherit_cwd"));
+                    w11ui::check::checkbox(ui, &mut s.confirm_close, tr!("settings.confirm_close"));
+                    ui.add_space(tk::SPACE_16);
                     ui.label(
                         egui::RichText::new(tr!(
                             "settings.file",
@@ -1690,8 +1745,8 @@ impl App {
                                 .display()
                                 .to_string()
                         ))
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
+                        .size(w11ui::tokens::TEXT_CAPTION)
+                        .color(w11ui::tokens::colors(ui.visuals()).text_secondary),
                     );
                 });
             },
@@ -2020,14 +2075,18 @@ fn make_offer(panes: &HashMap<u64, Pane>, tab: &Tab) -> std::io::Result<Offer> {
     handoff::offer(layout, focus, sessions)
 }
 
+/// Previous / next match: an icon button 32 × 30 (Subtle ground, radius 6, focus ring).
 fn chevron(ui: &mut Ui, up: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
-    if resp.hovered() {
-        ui.painter()
-            .rect_filled(r, 4.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    use w11ui::tokens as tk;
+    let (r, resp) = ui.allocate_exact_size(vec2(tk::ICON_BUTTON_W, tk::CONTROL_H), Sense::click());
+    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, false) {
+        ui.painter().rect_filled(r, tk::RADIUS_MD, f);
+    }
+    if resp.has_focus() {
+        tk::paint_focus(ui, r, tk::RADIUS_MD);
     }
     let c = r.center();
-    let col = ui.visuals().text_color();
+    let col = tk::colors(ui.visuals()).text_primary;
     let d = if up { -1.0 } else { 1.0 };
     ui.painter().line(
         vec![
@@ -2035,7 +2094,29 @@ fn chevron(ui: &mut Ui, up: bool) -> egui::Response {
             pos2(c.x, c.y + 2.5 * d),
             pos2(c.x + 5.0, c.y - 2.5 * d),
         ],
-        Stroke::new(1.3, col),
+        Stroke::new(tk::icon_stroke(16.0), col),
+    );
+    resp
+}
+
+/// A text toggle the size of an icon button ("Aa": match case): grey when on.
+fn text_toggle(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
+    use w11ui::tokens as tk;
+    let (r, resp) = ui.allocate_exact_size(vec2(tk::ICON_BUTTON_W, tk::CONTROL_H), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, text));
+    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, on) {
+        ui.painter().rect_filled(r, tk::RADIUS_MD, f);
+    }
+    if resp.has_focus() {
+        tk::paint_focus(ui, r, tk::RADIUS_MD);
+    }
+    let c = tk::colors(ui.visuals());
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(tk::TEXT_BODY),
+        if on { c.text_strong } else { c.text_primary },
     );
     resp
 }
@@ -2319,20 +2400,35 @@ fn menu_entries(ui: &mut Ui, items: &[MenuItem<Act>], out: &mut Vec<Act>) {
                 Some(w11ui::dbusmenu::Toggle::Check(true) | w11ui::dbusmenu::Toggle::Radio(true))
             );
             let keys = m.shortcut.as_deref().map(keys_text).unwrap_or_default();
-            if ctxmenu::item(
-                ui,
-                check.then_some(Icon::Check),
-                &m.label.replace('_', ""),
-                &keys,
-                m.enabled,
-            )
-            .clicked()
-            {
+            let icon = if check {
+                Some(Icon::Check)
+            } else {
+                act_icon(a)
+            };
+            if ctxmenu::item(ui, icon, &m.label.replace('_', ""), &keys, m.enabled).clicked() {
                 out.push(a.clone());
                 ui.close();
             }
         }
     }
+}
+
+/// The icon of a menu bar item: the one the same command has in the right-click and ▾ menus.
+fn act_icon(a: &Act) -> Option<Icon> {
+    Some(match a {
+        Act::NewTab(_) => Icon::Terminal,
+        Act::NewWindow => Icon::NewTab,
+        Act::Split(Some(false)) => Icon::SplitDown,
+        Act::Split(_) => Icon::SplitRight,
+        Act::ClosePane | Act::CloseTab(_) | Act::CloseTabActive => Icon::Close,
+        Act::Copy => Icon::Copy,
+        Act::Paste => Icon::Paste,
+        Act::Find => Icon::Search,
+        Act::Clear => Icon::Delete,
+        Act::Settings => Icon::Settings,
+        Act::About => Icon::Info,
+        _ => return None,
+    })
 }
 
 /// dbusmenu shortcut (`["Control", "Shift", "t"]`) as shown in a menu: `Ctrl+Shift+T`.
