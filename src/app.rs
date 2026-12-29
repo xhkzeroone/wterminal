@@ -121,8 +121,13 @@ pub struct App {
     instance: Option<w11ui::instance::Instance>,
 }
 
+fn search_box_id() -> egui::Id {
+    egui::Id::unique("wt-search")
+}
+
+/// The FindBox's text field (focus checks).
 fn search_id() -> egui::Id {
-    egui::Id::unique("wt-search-box")
+    search_box_id().with("query")
 }
 
 impl App {
@@ -1368,88 +1373,36 @@ impl App {
         self.pending.extend(acts);
     }
 
+    /// Find in the scrollback: w11ui's FindBox at the top right of the pane, match case as a
+    /// toggle on the box. Enter searches up (older lines), as before.
     fn search_box(&mut self, ui: &mut Ui, pane: Rect) {
         let Some(se) = self.search.as_mut() else {
             return;
         };
         let ctx = ui.ctx().clone();
-        let mut close = false;
         let mut step: Option<bool> = None;
-        let w = 340.0f32.min(pane.width() - 24.0);
-        egui::Area::new(egui::Id::unique("wt-search"))
-            .fixed_pos(pos2(pane.max.x - w - 22.0, pane.min.y + 8.0))
-            .order(egui::Order::Foreground)
-            .show(&ctx, |ui| {
-                // a flyout: inset 6, the field and its buttons 2 apart
-                egui::Frame::popup(ui.style())
-                    .inner_margin(egui::Margin::same(w11ui::tokens::INSET_FLYOUT))
-                    .show(ui, |ui| {
-                        ui.set_width(w);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = w11ui::tokens::SPACE_2;
-                            let before = se.query.clone();
-                            let out = egui::TextEdit::singleline(&mut se.query)
-                                .id(search_id())
-                                .hint_text(tr!("find.hint"))
-                                .desired_width(
-                                    w - 4.0 * w11ui::tokens::ICON_BUTTON_W
-                                        - 3.0 * w11ui::tokens::SPACE_2
-                                        - w11ui::tokens::SPACE_8,
-                                )
-                                .show(ui);
-                            w11ui::textinput::field(ui, &out, &se.query);
-                            if std::mem::take(&mut se.focus_box) {
-                                out.response.request_focus();
-                            }
-                            if out.response.has_focus() || out.response.lost_focus() {
-                                let (enter, shift, esc) = ui.input(|i| {
-                                    (
-                                        i.key_pressed(Key::Enter),
-                                        i.modifiers.shift,
-                                        i.key_pressed(Key::Escape),
-                                    )
-                                });
-                                if enter {
-                                    step = Some(!shift);
-                                    out.response.request_focus();
-                                }
-                                if esc {
-                                    close = true;
-                                }
-                            }
-                            if se.query != before {
-                                step = Some(true);
-                            }
-                            ui.add_space(w11ui::tokens::SPACE_8 - w11ui::tokens::SPACE_2);
-                            if text_toggle(ui, se.case, "Aa")
-                                .on_hover_text(tr!("find.case"))
-                                .clicked()
-                            {
-                                se.case = !se.case;
-                                step = Some(true);
-                            }
-                            if chevron(ui, true).on_hover_text(tr!("find.prev")).clicked() {
-                                step = Some(true);
-                            }
-                            if chevron(ui, false).on_hover_text(tr!("find.next")).clicked() {
-                                step = Some(false);
-                            }
-                            if w11ui::icons::button(ui, Icon::Close, &tr!("find.close"), false)
-                                .clicked()
-                            {
-                                close = true;
-                            }
-                        });
-                        if se.not_found && !se.query.is_empty() {
-                            ui.add_space(w11ui::tokens::SPACE_4);
-                            ui.label(
-                                egui::RichText::new(tr!("find.none"))
-                                    .size(w11ui::tokens::TEXT_CAPTION)
-                                    .color(w11ui::tokens::colors(ui.visuals()).text_secondary),
-                            );
-                        }
-                    });
-            });
+        let before = (se.query.clone(), se.case);
+        let mut case = se.case;
+        let mut b = w11ui::findbox::FindBox::new(search_box_id(), &mut se.query, &mut se.focus_box)
+            .hint(tr!("find.hint"))
+            .toggle("Aa", tr!("find.case"), &mut case);
+        if se.not_found && !before.0.is_empty() {
+            b = b.message(tr!("find.none"), true);
+        }
+        let r = b.show(&ctx, pane);
+        se.case = case;
+        let (enter, shift) = ctx.input(|i| (i.key_pressed(Key::Enter), i.modifiers.shift));
+        if r.next {
+            // Enter goes up the scrollback; the ↓ button goes down
+            step = Some(enter && !shift);
+        }
+        if r.prev {
+            step = Some(!(enter && shift));
+        }
+        if (se.query.clone(), se.case) != before {
+            step = Some(true);
+        }
+        let close = r.close;
         if let Some(up) = step {
             if let Some(s) = self.focused_session() {
                 let se = self.search.as_mut().unwrap();
@@ -2115,52 +2068,6 @@ fn make_offer(panes: &HashMap<u64, Pane>, tab: &Tab) -> std::io::Result<Offer> {
         .renumber(&|id| leaves.iter().position(|x| *x == id).unwrap_or(0) as u64);
     let focus = leaves.iter().position(|x| *x == tab.focus).unwrap_or(0);
     handoff::offer(layout, focus, sessions)
-}
-
-/// Previous / next match: an icon button 32 × 30 (Subtle ground, radius 6, focus ring).
-fn chevron(ui: &mut Ui, up: bool) -> egui::Response {
-    use w11ui::tokens as tk;
-    let (r, resp) = ui.allocate_exact_size(vec2(tk::ICON_BUTTON_W, tk::CONTROL_H), Sense::click());
-    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, false) {
-        ui.painter().rect_filled(r, tk::RADIUS_MD, f);
-    }
-    if resp.has_focus() {
-        tk::paint_focus(ui, r, tk::RADIUS_MD);
-    }
-    let c = r.center();
-    let col = tk::colors(ui.visuals()).text_primary;
-    let d = if up { -1.0 } else { 1.0 };
-    ui.painter().line(
-        vec![
-            pos2(c.x - 5.0, c.y - 2.5 * d),
-            pos2(c.x, c.y + 2.5 * d),
-            pos2(c.x + 5.0, c.y - 2.5 * d),
-        ],
-        Stroke::new(tk::icon_stroke(16.0), col),
-    );
-    resp
-}
-
-/// A text toggle the size of an icon button ("Aa": match case): grey when on.
-fn text_toggle(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
-    use w11ui::tokens as tk;
-    let (r, resp) = ui.allocate_exact_size(vec2(tk::ICON_BUTTON_W, tk::CONTROL_H), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, text));
-    if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, on) {
-        ui.painter().rect_filled(r, tk::RADIUS_MD, f);
-    }
-    if resp.has_focus() {
-        tk::paint_focus(ui, r, tk::RADIUS_MD);
-    }
-    let c = tk::colors(ui.visuals());
-    ui.painter().text(
-        r.center(),
-        egui::Align2::CENTER_CENTER,
-        text,
-        egui::FontId::proportional(tk::TEXT_BODY),
-        if on { c.text_strong } else { c.text_primary },
-    );
-    resp
 }
 
 fn shell_quote(s: &str) -> String {
