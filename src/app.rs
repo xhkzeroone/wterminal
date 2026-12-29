@@ -39,6 +39,8 @@ pub struct Tab {
     pub id: String,
     pub root: Node,
     pub focus: u64,
+    /// Text size (zoom) of this tab only; a new tab starts with the size last set.
+    pub font_size: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -285,7 +287,14 @@ impl App {
             .unwrap_or(0)
     }
 
+    /// Cell metrics of the tab shown (each tab has its own zoom).
     fn metrics(&self, ctx: &egui::Context) -> Metrics {
+        let size = self.tabs.get(self.active).map_or(self.font_size, |t| t.font_size);
+        Metrics::new(ctx, size, self.faces)
+    }
+
+    /// Cell metrics of a tab about to open (it starts with the size last set).
+    fn new_tab_metrics(&self, ctx: &egui::Context) -> Metrics {
         Metrics::new(ctx, self.font_size, self.faces)
     }
 
@@ -357,7 +366,7 @@ impl App {
 
     fn open_tab(&mut self, ctx: &egui::Context, profile: Option<usize>, cwd: Option<PathBuf>) {
         let profile = profile.unwrap_or_else(|| self.default_profile());
-        let size = self.metrics(ctx).grid_size(self.area);
+        let size = self.new_tab_metrics(ctx).grid_size(self.area);
         if let Some(id) = self.spawn(ctx, profile, cwd, size) {
             let tid = format!("t{}", self.next_tab);
             self.next_tab += 1;
@@ -365,6 +374,7 @@ impl App {
                 id: tid,
                 root: Node::Leaf(id),
                 focus: id,
+                font_size: self.font_size,
             });
             self.active = self.tabs.len() - 1;
         }
@@ -381,7 +391,7 @@ impl App {
         let name = std::path::Path::new(&program)
             .file_name()
             .map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
-        let size = self.metrics(ctx).grid_size(self.area);
+        let size = self.new_tab_metrics(ctx).grid_size(self.area);
         let Some(id) = self.spawn_command(
             ctx,
             crate::pty::Command {
@@ -401,6 +411,7 @@ impl App {
             id: tid,
             root: Node::Leaf(id),
             focus: id,
+            font_size: self.font_size,
         });
         self.active = self.tabs.len() - 1;
         true
@@ -519,8 +530,13 @@ impl App {
         false
     }
 
+    /// Zoom of the tab shown; kept as the size of the tabs opened next.
     fn set_zoom(&mut self, ctx: &egui::Context, size: f32) {
-        self.font_size = size.clamp(6.0, 72.0);
+        let size = size.clamp(6.0, 72.0);
+        self.font_size = size;
+        if let Some(t) = self.tabs.get_mut(self.active) {
+            t.font_size = size;
+        }
         ctx.request_repaint();
     }
 
@@ -611,7 +627,10 @@ impl App {
                     }
                 }
             }
-            Act::Zoom(d) => self.set_zoom(ctx, self.font_size + d as f32),
+            Act::Zoom(d) => {
+                let now = self.tabs.get(self.active).map_or(self.font_size, |t| t.font_size);
+                self.set_zoom(ctx, now + d as f32)
+            }
             Act::ZoomReset => self.set_zoom(ctx, self.settings.font_size),
             Act::Settings => self.settings_open = true,
             Act::About => self.about = true,
@@ -702,6 +721,7 @@ impl App {
                 id: tid,
                 root,
                 focus,
+                font_size: self.font_size,
             },
         );
         self.active = at;
@@ -1765,8 +1785,12 @@ impl App {
         if old.language != self.settings.language {
             settings::init_language(&self.settings);
         }
+        // the font size of Settings is the app's: every tab takes it
         if old.font_size != self.settings.font_size {
             self.font_size = self.settings.font_size;
+            for t in &mut self.tabs {
+                t.font_size = self.settings.font_size;
+            }
         }
         if old.scheme != self.settings.scheme {
             self.apply_scheme_to_style(ctx);
