@@ -226,10 +226,9 @@ impl App {
 
     // ---- helpers --------------------------------------------------------------------------
 
-    fn scheme(&self, ctx: &egui::Context) -> &'static Scheme {
-        self.settings
-            .scheme
-            .scheme(ctx.global_style().visuals.dark_mode)
+    fn scheme(&self, ctx: &egui::Context) -> Scheme {
+        let s = &self.settings;
+        crate::colors::effective(s.scheme, ctx.global_style().visuals.dark_mode, s.bg, s.fg)
     }
 
     /// The active tab flows into the terminal: window background = terminal background.
@@ -242,8 +241,12 @@ impl App {
             let sc = s.scheme(dark);
             // only when the scheme is as dark as the theme: a light terminal in a dark window
             // keeps the window's own colors
-            // Aubergine colors only the terminal itself; the tab strip keeps the window's colors
-            let fill = if sc.dark == dark && s != crate::colors::SchemeChoice::Aubergine {
+            // Aubergine and a chosen background color only the terminal itself; the tab strip
+            // keeps the window's colors
+            let fill = if sc.dark == dark
+                && s != crate::colors::SchemeChoice::Aubergine
+                && self.settings.bg.is_none()
+            {
                 sc.bg
             } else {
                 default
@@ -289,7 +292,10 @@ impl App {
 
     /// Cell metrics of the tab shown (each tab has its own zoom).
     fn metrics(&self, ctx: &egui::Context) -> Metrics {
-        let size = self.tabs.get(self.active).map_or(self.font_size, |t| t.font_size);
+        let size = self
+            .tabs
+            .get(self.active)
+            .map_or(self.font_size, |t| t.font_size);
         Metrics::new(ctx, size, self.faces)
     }
 
@@ -329,7 +335,7 @@ impl App {
         name: &str,
         size: Size,
     ) -> Option<u64> {
-        let scheme = self.scheme(ctx).clone();
+        let scheme = self.scheme(ctx);
         match Session::spawn(
             ctx,
             &cmd,
@@ -628,7 +634,10 @@ impl App {
                 }
             }
             Act::Zoom(d) => {
-                let now = self.tabs.get(self.active).map_or(self.font_size, |t| t.font_size);
+                let now = self
+                    .tabs
+                    .get(self.active)
+                    .map_or(self.font_size, |t| t.font_size);
                 self.set_zoom(ctx, now + d as f32)
             }
             Act::ZoomReset => self.set_zoom(ctx, self.settings.font_size),
@@ -676,7 +685,7 @@ impl App {
         at: usize,
     ) -> std::io::Result<()> {
         let (st, fds) = handoff::take(path)?;
-        let scheme = self.scheme(ctx).clone();
+        let scheme = self.scheme(ctx);
         let opts = self.settings.session_options();
         let mut ids = vec![];
         for (p, fd) in st.panes.into_iter().zip(fds) {
@@ -1212,7 +1221,7 @@ impl App {
             return;
         };
         let m = self.metrics(&ctx);
-        let scheme = self.scheme(&ctx).clone();
+        let scheme = self.scheme(&ctx);
         let mut rects = vec![];
         tab.root.rects(area, &mut rects);
         let focus = tab.focus;
@@ -1746,6 +1755,12 @@ impl App {
                             );
                             ui.end_row();
                         });
+                    ui.add_space(tk::SPACE_16);
+                    // background and text over the scheme: ready-made themes or free colors
+                    ui.label(tr!("settings.colors"));
+                    ui.add_space(tk::SPACE_4);
+                    let base = s.scheme.scheme(ui.visuals().dark_mode);
+                    w11ui::colortheme::picker(ui, &mut s.bg, &mut s.fg, base.bg, base.fg);
                     ui.add_space(tk::SPACE_8);
                     ui.separator();
                     ui.add_space(tk::SPACE_8);
@@ -1792,7 +1807,10 @@ impl App {
                 t.font_size = self.settings.font_size;
             }
         }
-        if old.scheme != self.settings.scheme {
+        if old.scheme != self.settings.scheme
+            || old.bg != self.settings.bg
+            || old.fg != self.settings.fg
+        {
             self.apply_scheme_to_style(ctx);
         }
         if old.scrollback != self.settings.scrollback

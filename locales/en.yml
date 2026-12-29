@@ -55,6 +55,7 @@ settings:
   scheme_dark: Dark
   scheme_light: Light
   scheme_aubergine: Aubergine
+  colors: Background and text
   cursor: Cursor shape
   cursor_bar: Bar
   cursor_block: Block

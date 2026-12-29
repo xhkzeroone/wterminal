@@ -127,6 +127,30 @@ impl SchemeChoice {
     }
 }
 
+/// The scheme with the chosen background and text over it. A background of the other darkness
+/// takes the ANSI colors of the dark or light scheme, so colored output stays readable.
+pub fn effective(
+    choice: SchemeChoice,
+    system_dark: bool,
+    bg: Option<[u8; 3]>,
+    fg: Option<[u8; 3]>,
+) -> Scheme {
+    use w11ui::colortheme::{color, is_dark};
+    let mut s = choice.scheme(system_dark).clone();
+    if let Some(b) = bg.map(color) {
+        let dark = is_dark(b);
+        if dark != s.dark {
+            s = if dark { DARK } else { LIGHT };
+        }
+        s.bg = b;
+    }
+    if let Some(f) = fg.map(color) {
+        s.fg = f;
+        s.cursor = f;
+    }
+    s
+}
+
 pub fn rgb(c: Color32) -> Rgb {
     Rgb {
         r: c.r(),

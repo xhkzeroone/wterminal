@@ -55,6 +55,7 @@ settings:
   scheme_dark: Tối
   scheme_light: Sáng
   scheme_aubergine: Tím Ubuntu
+  colors: Màu nền và chữ
   cursor: Kiểu con trỏ
   cursor_bar: Thanh dọc
   cursor_block: Khối

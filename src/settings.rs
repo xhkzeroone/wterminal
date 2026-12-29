@@ -48,6 +48,9 @@ pub struct Settings {
     pub inherit_cwd: bool,
     /// Opacity of the terminal background, in percent (the tab strip stays opaque).
     pub opacity: u8,
+    /// Background and text over the color scheme (sRGB); `None` = the scheme's.
+    pub bg: Option<[u8; 3]>,
+    pub fg: Option<[u8; 3]>,
 }
 
 impl Default for Settings {
@@ -65,6 +68,8 @@ impl Default for Settings {
             copy_on_select: false,
             inherit_cwd: true,
             opacity: 100,
+            bg: None,
+            fg: None,
         }
     }
 }
