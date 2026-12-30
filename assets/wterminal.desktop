@@ -14,7 +14,12 @@ Categories=System;TerminalEmulator;
 Keywords=terminal;shell;console;command;prompt;bash;zsh;fish;
 X-KDE-AuthorizeAction=shell_access
 X-KDE-Shortcuts=Meta+T
-Actions=new-window;
+Actions=new-tab;new-window;
+
+[Desktop Action new-tab]
+Name=New tab
+Name[vi]=Tab mới
+Exec=wterminal
 
 [Desktop Action new-window]
 Name=New window
