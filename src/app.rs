@@ -2081,11 +2081,7 @@ fn shell_quote(s: &str) -> String {
 }
 
 fn open_link(u: &str) {
-    use std::os::unix::process::CommandExt;
-    let _ = std::process::Command::new("xdg-open")
-        .arg(u)
-        .process_group(0)
-        .spawn();
+    let _ = w11ui::xdg::open_detached(u);
 }
 
 /// Start another wterminal window (process).
@@ -2167,13 +2163,12 @@ impl eframe::App for App {
         let mut asked = vec![];
         if let Some(inst) = &mut self.instance {
             inst.set_focused(ctx.input(|i| i.focused));
-            asked = inst.poll();
+            asked = inst.poll_raise(&ctx, frame);
         }
         if !asked.is_empty() {
             for a in &asked {
                 self.launch(&ctx, crate::Launch::decode(a));
             }
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                 egui::UserAttentionType::Informational,
             ));

@@ -22,7 +22,8 @@ In an existing clone, `git submodule update --init` fetches `w11ui/`.
 Command line: `wterminal [--new-window] [--profile NAME] [--working-directory DIR] [-e COMMAND [ARGS…]]`.
 Without `--working-directory` it opens in the directory it was started from. When a WTerminal
 window is open, the new tab opens in the window used last (Meta+T, Dolphin's *Open Terminal*
-too); `--new-window` (or *New window* in the menu) opens a window of its own.
+too), and that window is brought to the front; when it cannot be (on Wayland, started without an
+activation token, e.g. from a terminal), a new window opens instead; `--new-window` (or *New window* in the menu) opens a window of its own.
 
 `install.sh` gives it the global shortcut Meta+T (KWin's *Edit Tiles* uses Meta+T too: change
 one of them in System Settings › Keyboard › Shortcuts). To make it the terminal KDE opens
