@@ -220,15 +220,26 @@ impl Pty {
         pg > 0 && pg != self.pid
     }
 
-    /// Name of the program in the foreground (from /proc), for the close confirmation.
+    /// The program in the foreground as its command line (`git push origin main`, `htop`),
+    /// from /proc, for the close confirmation.
     pub fn foreground_name(&self) -> Option<String> {
         let pg = self.foreground();
         if pg <= 0 {
             return None;
         }
-        std::fs::read_to_string(format!("/proc/{pg}/comm"))
-            .ok()
-            .map(|s| s.trim().to_owned())
+        let cmd = std::fs::read(format!("/proc/{pg}/cmdline")).ok()?;
+        let mut words = cmd
+            .split(|b| *b == 0)
+            .filter(|w| !w.is_empty())
+            .map(|w| String::from_utf8_lossy(w).into_owned());
+        let first = words.next()?;
+        let name = first.rsplit('/').next().unwrap_or(&first).to_owned();
+        let line = std::iter::once(name).chain(words).collect::<Vec<_>>().join(" ");
+        Some(if line.chars().count() > 60 {
+            line.chars().take(59).collect::<String>() + "…"
+        } else {
+            line
+        })
     }
 
     /// Working directory of the shell (for a new pane or tab opened next to this one).

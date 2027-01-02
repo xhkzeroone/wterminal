@@ -32,8 +32,8 @@ confirm:
   pane_title: Đóng khung này?
   tab_title: Đóng tab này?
   window_title: Đóng cửa sổ này?
-  running: Vẫn còn chương trình đang chạy trong đó.
-  running_named: "\"%{name}\" vẫn đang chạy trong đó."
+  running: "Vẫn còn chương trình đang chạy trong đó. Đóng sẽ kết thúc nó ngay, phần đang làm dở dừng ở đó."
+  running_list: "Các chương trình dưới đây vẫn đang chạy trong đó. Đóng sẽ kết thúc chúng ngay, phần đang làm dở dừng ở đó:"
   dont_ask: Không hỏi lại
   close: Đóng
   cancel: Huỷ

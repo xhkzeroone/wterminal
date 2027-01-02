@@ -56,8 +56,10 @@ kwriteconfig6 --file kdeglobals --group General --key TerminalService wterminal.
 - Plasma Global Menu (File, Edit, View, Help) when the Global Menu applet or the decoration
   button is used.
 - English and Vietnamese.
-- Closing a tab, pane or window while a program runs in it asks first (with "Don't ask me
-  again"); otherwise it closes at once. A shell that exits with an error code keeps its pane
+- Closing a tab, pane or window while a program runs in it asks first, naming every program
+  by its command line (`git push origin main`, `htop`) and saying that closing ends them (with
+  "Don't ask me again"; Enter does not close it); otherwise it closes at once, and so does a
+  window with nothing running while another one has. A shell that exits with an error code keeps its pane
   open until Enter.
 
 ## Shortcuts

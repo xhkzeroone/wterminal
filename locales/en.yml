@@ -32,8 +32,8 @@ confirm:
   pane_title: Close this pane?
   tab_title: Close this tab?
   window_title: Close this window?
-  running: A program is still running in it.
-  running_named: "\"%{name}\" is still running in it."
+  running: "A program is still running in it. Closing ends it at once; what it is doing stops there."
+  running_list: "These programs are still running in it. Closing ends them at once; what they are doing stops there:"
   dont_ask: Don't ask me again
   close: Close
   cancel: Cancel

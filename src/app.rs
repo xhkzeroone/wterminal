@@ -467,10 +467,16 @@ impl App {
     }
 
     fn busy_in(&self, ids: &[u64]) -> Option<String> {
+        self.running_in(ids).into_iter().next()
+    }
+
+    /// The programs running in these panes in the shell's place (htop, `git push`…).
+    fn running_in(&self, ids: &[u64]) -> Vec<String> {
         ids.iter()
             .filter_map(|id| self.panes.get(id))
-            .find(|p| p.s.exit_code().is_none() && p.s.pty.busy())
+            .filter(|p| p.s.exit_code().is_none() && p.s.pty.busy())
             .map(|p| p.s.pty.foreground_name().unwrap_or_default())
+            .collect()
     }
 
     fn close_pane(&mut self, ctx: &egui::Context, id: u64, force: bool) {
@@ -1464,27 +1470,27 @@ impl App {
             self.settings_dialog(ctx);
         }
         if let Some(c) = self.confirm.clone() {
-            let (title, msg) = match &c {
-                Confirm::Pane(id) => (tr!("confirm.pane_title"), self.busy_in(&[*id])),
+            let (title, progs) = match &c {
+                Confirm::Pane(id) => (tr!("confirm.pane_title"), self.running_in(&[*id])),
                 Confirm::Tab(id) => (
                     tr!("confirm.tab_title"),
                     self.tabs
                         .iter()
                         .find(|t| &t.id == id)
-                        .and_then(|t| self.busy_in(&t.root.leaves())),
+                        .map(|t| self.running_in(&t.root.leaves()))
+                        .unwrap_or_default(),
                 ),
                 Confirm::Window => (
                     tr!("confirm.window_title"),
-                    self.busy_in(&self.panes.keys().copied().collect::<Vec<_>>()),
+                    self.running_in(&self.panes.keys().copied().collect::<Vec<_>>()),
                 ),
             };
-            let what = msg.filter(|s| !s.is_empty()).map_or_else(
-                || tr!("confirm.running"),
-                |n| tr!("confirm.running_named", name = n),
-            );
+            let progs: Vec<String> = progs.into_iter().filter(|s| !s.is_empty()).collect();
+            let what = if progs.is_empty() { tr!("confirm.running") } else { tr!("confirm.running_list") };
+            let h = 190.0 + 20.0 * progs.len().min(8) as f32;
             let mut answer: Option<bool> = None;
             let mut dont = self.dont_ask;
-            let open = w11ui::chrome::dialog_window(ctx, "confirm", &title, [440.0, 190.0], |ui| {
+            let open = w11ui::chrome::dialog_window(ctx, "confirm", &title, [460.0, h], |ui| {
                 use w11ui::tokens as tk;
                 w11ui::chrome::dialog_body(
                     ui,
@@ -1492,6 +1498,9 @@ impl App {
                         ui.label(egui::RichText::new(&title).size(tk::TEXT_SUBTITLE).strong());
                         ui.add_space(tk::SPACE_4);
                         ui.add(egui::Label::new(&what).wrap());
+                        for p in progs.iter().take(8) {
+                            ui.add(egui::Label::new(egui::RichText::new(p).monospace()).truncate());
+                        }
                         ui.add_space(tk::SPACE_12);
                         w11ui::check::checkbox(ui, &mut dont, tr!("confirm.dont_ask"));
                     },
@@ -1503,10 +1512,10 @@ impl App {
                         {
                             answer = Some(false);
                         }
+                        // no Enter here: in a terminal it is pressed without looking
                         if ui
-                            .add(w11ui::button::accent(tr!("confirm.close")).dialog())
+                            .add(w11ui::button::danger(tr!("confirm.close")).dialog())
                             .clicked()
-                            || ui.input(|i| i.key_pressed(Key::Enter))
                         {
                             answer = Some(true);
                         }
