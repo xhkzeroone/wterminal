@@ -1122,7 +1122,7 @@ impl App {
                 self.tabdrag.drop_x(),
                 w11ui::tabs::PLUS_MENU_W,
                 |ui| {
-                    // ▾ right after "+": the profile menu, like Windows Terminal
+                    // ▾ at the end of the strip, after "+" and show all tabs: the profile menu
                     let resp =
                         w11ui::tabs::plus_menu_button(ui).on_hover_text(tr!("menu.profiles"));
                     if open_menu {
