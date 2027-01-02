@@ -1112,89 +1112,77 @@ impl App {
                     modified: false,
                 })
                 .collect();
-            let out = w11ui::tabs::tab_strip_ex(
+            let default_profile = self.default_profile();
+            let profiles = &self.profiles;
+            w11ui::tabs::tab_strip_with(
                 ui,
                 &tabs,
                 self.active,
-                80.0 + 30.0,
+                80.0,
                 self.tabdrag.drop_x(),
-            );
-            // ▾ next to "+": the profile menu, like Windows Terminal
-            let (full, resp) =
-                ui.allocate_exact_size(vec2(26.0, w11ui::chrome::BAR_HEIGHT), Sense::click());
-            let r = Rect::from_center_size(
-                pos2(full.center().x - 4.0, full.center().y + 3.0),
-                vec2(24.0, 28.0),
-            );
-            // grey while its menu is open, like every on-state
-            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-            if let Some(f) = w11ui::icons::subtle_fill(ui, &resp, open) {
-                ui.painter().rect_filled(r, w11ui::tokens::RADIUS_MD, f);
-            }
-            w11ui::icons::paint(
-                ui.painter(),
-                Rect::from_center_size(r.center(), vec2(10.0, 10.0)),
-                Icon::ChevronDown,
-                ui.visuals().text_color(),
-            );
-            let resp = resp.on_hover_text(tr!("menu.profiles"));
-            if open_menu {
-                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
-            }
-            egui::Popup::menu(&resp).show(|ui| {
-                w11ui::ctxmenu::begin(ui);
-                for (i, p) in self.profiles.iter().enumerate() {
-                    let keys = if i < 9 {
-                        format!("Ctrl+Shift+{}", i + 1)
-                    } else {
-                        String::new()
-                    };
-                    let label = if i == self.default_profile() {
-                        format!("{}  ({})", p.name, tr!("menu.default"))
-                    } else {
-                        p.name.clone()
-                    };
-                    if w11ui::ctxmenu::item(ui, Some(Icon::Terminal), &label, &keys, true)
-                        .on_hover_text(&p.program)
-                        .clicked()
-                    {
-                        menu_act = Some(Act::NewTab(Some(i)));
-                        ui.close();
+                w11ui::tabs::PLUS_MENU_W,
+                |ui| {
+                    // ▾ right after "+": the profile menu, like Windows Terminal
+                    let resp =
+                        w11ui::tabs::plus_menu_button(ui).on_hover_text(tr!("menu.profiles"));
+                    if open_menu {
+                        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
                     }
-                }
-                w11ui::ctxmenu::separator(ui);
-                if w11ui::ctxmenu::item(
-                    ui,
-                    Some(Icon::NewTab),
-                    &tr!("menu.new_window"),
-                    "Ctrl+Shift+N",
-                    true,
-                )
-                .clicked()
-                {
-                    menu_act = Some(Act::NewWindow);
-                    ui.close();
-                }
-                if w11ui::ctxmenu::item(
-                    ui,
-                    Some(Icon::Settings),
-                    &tr!("menu.settings"),
-                    "Ctrl+,",
-                    true,
-                )
-                .clicked()
-                {
-                    menu_act = Some(Act::Settings);
-                    ui.close();
-                }
-                if w11ui::ctxmenu::item(ui, Some(Icon::Info), &tr!("menu.about"), "", true)
-                    .clicked()
-                {
-                    menu_act = Some(Act::About);
-                    ui.close();
-                }
-            });
-            out
+                    egui::Popup::menu(&resp).show(|ui| {
+                        w11ui::ctxmenu::begin(ui);
+                        for (i, p) in profiles.iter().enumerate() {
+                            let keys = if i < 9 {
+                                format!("Ctrl+Shift+{}", i + 1)
+                            } else {
+                                String::new()
+                            };
+                            let label = if i == default_profile {
+                                format!("{}  ({})", p.name, tr!("menu.default"))
+                            } else {
+                                p.name.clone()
+                            };
+                            if w11ui::ctxmenu::item(ui, Some(Icon::Terminal), &label, &keys, true)
+                                .on_hover_text(&p.program)
+                                .clicked()
+                            {
+                                menu_act = Some(Act::NewTab(Some(i)));
+                                ui.close();
+                            }
+                        }
+                        w11ui::ctxmenu::separator(ui);
+                        if w11ui::ctxmenu::item(
+                            ui,
+                            Some(Icon::NewTab),
+                            &tr!("menu.new_window"),
+                            "Ctrl+Shift+N",
+                            true,
+                        )
+                        .clicked()
+                        {
+                            menu_act = Some(Act::NewWindow);
+                            ui.close();
+                        }
+                        if w11ui::ctxmenu::item(
+                            ui,
+                            Some(Icon::Settings),
+                            &tr!("menu.settings"),
+                            "Ctrl+,",
+                            true,
+                        )
+                        .clicked()
+                        {
+                            menu_act = Some(Act::Settings);
+                            ui.close();
+                        }
+                        if w11ui::ctxmenu::item(ui, Some(Icon::Info), &tr!("menu.about"), "", true)
+                            .clicked()
+                        {
+                            menu_act = Some(Act::About);
+                            ui.close();
+                        }
+                    });
+                },
+            )
         });
         self.tabdrag.after_strip(&ctx, &strip, self.dnd.is_some());
         if let Some(a) = menu_act {
